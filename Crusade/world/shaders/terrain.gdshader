@@ -71,6 +71,16 @@ vec3 height_normal(vec2 xz, float e) {
 	return normalize(vec3(hl - hr, 2.0 * e, hd - hu));
 }
 
+// Macro landscape patches. vegetation.gd replicates these two functions on the CPU
+// (`_garrigue` / `_rossa`) so shrubs crowd the dark scrub patches and stay off red soil.
+float garrigue_w(vec4 m1, vec4 m2, vec4 m3, float slope) {
+	return smoothstep(0.5, 0.64, m2.r * 0.55 + m1.b * 0.45 + (m3.r - 0.5) * 0.14 + slope * 0.7);
+}
+
+float rossa_w(vec4 m1, vec4 m2, vec4 m3) {
+	return smoothstep(0.54, 0.72, m2.g * 0.6 + m1.g * 0.4 + (m3.g - 0.5) * 0.18);
+}
+
 vec3 unpack_n(vec4 t) {
 	vec2 xy = (t.rg * 2.0 - 1.0) * normal_strength;
 	return vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
@@ -160,15 +170,20 @@ void fragment() {
 		w[L_DRY] = gravel * 0.25 + smoothstep(0.3, 0.6, wet) * 0.6;
 		w[L_GRASS] = smoothstep(0.62, 0.92, wet);
 	} else {
-		float gw = wet + (m1.r - 0.5) * 0.3 + (m2.b - 0.5) * 0.18 + (m3.g - 0.5) * 0.08;
-		float green = biome == 2 ? smoothstep(0.42, 0.78, gw) : smoothstep(0.5, 0.86, gw);
-		float scrub = smoothstep(0.38, 0.66, m1.b * 0.55 + m2.r * 0.35 + m3.b * 0.1);
-		float soil = smoothstep(0.6, 0.8, m1.g * 0.5 + m2.g * 0.32 + m3.r * 0.18) * 0.6;
+		// green only right along the water, frayed by noise (summer: the rest is straw)
+		float gw = wet + (m1.r - 0.5) * 0.3 + (m2.b - 0.5) * 0.22 + (m3.g - 0.5) * 0.16;
+		float green = biome == 2 ? smoothstep(0.5, 0.8, gw) : smoothstep(0.56, 0.88, gw);
+		float gar = garrigue_w(m1, m2, m3, slope);
+		float soil = rossa_w(m1, m2, m3);
 		soil = max(soil, smoothstep(0.18, 0.3, slope) * 0.5 * (1.0 - rock));
+		// stony limestone ground: scree speckle on slopes, in garrigue and around outcrops
+		float stony = smoothstep(0.5, 0.75, m2.a * 0.45 + m3.b * 0.35 + gar * 0.25 + rock * 0.6 + slope * 0.6) * 0.55;
 		w[L_GRASS] = green;
-		w[L_SOIL] = soil * (1.0 - green);
-		w[L_SCRUB] = scrub * (1.0 - green) * (1.0 - soil);
-		w[L_DRY] = (1.0 - scrub) * (1.0 - green) * (1.0 - soil);
+		// red soil shows through a thinned sward rather than as bare paint
+		w[L_SOIL] = soil * 0.8 * (1.0 - green);
+		w[L_SCRUB] = gar * (1.0 - green) * (1.0 - soil * 0.6);
+		w[L_DRY] = (1.0 - gar) * (1.0 - green) * (1.0 - soil * 0.55);
+		w[L_SCREE] = stony * (1.0 - green);
 		if (biome == 3) {
 			w[L_SAND] = sand;
 		} else {
@@ -176,9 +191,13 @@ void fragment() {
 		}
 	}
 	// overrides: mud at the water's edge, scree, rock, fields, roads
-	float ov[5];
-	int oi[5];
-	ov[0] = smoothstep(0.88, 0.99, wet) * (1.0 - sand * 0.7) * (biome == 1 ? 0.0 : 1.0);
+	float ov[6];
+	int oi[6];
+	// banks: a gravel/pebble strand, then a narrow band of dark mud at the waterline
+	float bank_n = (m3.g - 0.5) * 0.08 + (m3.a - 0.5) * 0.05;
+	ov[5] = smoothstep(0.9, 0.95, wet + bank_n) * (1.0 - sand * 0.7) * (biome == 1 ? 0.0 : 0.6);
+	oi[5] = L_PEBBLES;
+	ov[0] = smoothstep(0.95, 0.995, wet + bank_n) * (1.0 - sand * 0.7) * (biome == 1 ? 0.0 : 0.85);
 	oi[0] = L_MUD;
 	float scree = smoothstep(0.1, 0.38, rock) * (1.0 - smoothstep(0.5, 0.8, rock)) * smoothstep(0.3, 0.6, m3.b + 0.15);
 	ov[1] = scree * 0.85;
@@ -189,7 +208,8 @@ void fragment() {
 	oi[3] = L_FARM;
 	ov[4] = smoothstep(0.15, 0.85, road + (m3.a - 0.5) * 0.5 * road);
 	oi[4] = L_ROAD;
-	for (int k = 0; k < 5; k++) {
+	for (int q = 0; q < 6; q++) {
+		int k = q == 0 ? 5 : q - 1;   // pebble strand first, mud over it
 		float x = clamp(ov[k], 0.0, 1.0);
 		if (x > 0.0) {
 			for (int i = 0; i < NL; i++) {
@@ -248,6 +268,19 @@ void fragment() {
 				smp[k] = sample_planar(l, uv, gx, gy, far_mix, nb, nrm[k], rg[k]);
 			}
 			smp[k].rgb *= layer_tint[l];
+			if (biome != 1) {
+				float sl = dot(smp[k].rgb, vec3(0.299, 0.587, 0.114));
+				if (l == L_SOIL) {
+					// terra rossa: the cached layer is desaturated for the desert; re-redden it
+					smp[k].rgb = mix(vec3(sl), smp[k].rgb, 1.18) * vec3(0.95, 0.86, 0.8);
+				} else if (l == L_CLIFF || l == L_SCREE) {
+					// pale grey Levantine limestone instead of tan sandstone
+					smp[k].rgb = mix(smp[k].rgb, vec3(sl) * vec3(1.06, 1.05, 1.0) * 1.12, l == L_CLIFF ? 0.72 : 0.45);
+				} else if (l == L_GRASS) {
+					// olive-green riverside growth, not lawn
+					smp[k].rgb = mix(vec3(sl), smp[k].rgb, 0.8) * vec3(1.04, 1.0, 0.9);
+				}
+			}
 			hmax = max(hmax, smp[k].a + wt[k]);
 		}
 	}
@@ -272,14 +305,25 @@ void fragment() {
 
 	// large-scale breakup (sun-bleached vs. darker patches)
 	alb *= mix(vec3(0.93, 0.95, 0.98), vec3(1.05, 1.02, 0.96), m1.a);
-	alb *= 0.9 + 0.2 * m2.a;
+	alb *= 0.86 + 0.16 * m2.a + 0.12 * m1.b;
 	float lum = dot(alb, vec3(0.299, 0.587, 0.114));
 	alb = mix(vec3(lum), alb, saturation);
 	alb *= mix(vec3(1.0), dry_tint, clamp(w[L_DRY] + w[L_SCRUB], 0.0, 1.0));
 	alb *= mix(vec3(1.0), green_tint, w[L_GRASS]);
+	if (biome != 1 && !outer) {
+		// straw hue drifts between golden, bleached and grey-sage swards
+		float hue = smoothstep(0.3, 0.7, m2.b * 0.6 + m1.r * 0.4);
+		alb *= mix(vec3(1.0), mix(vec3(1.05, 1.0, 0.86), vec3(0.93, 0.96, 0.95), hue), clamp(w[L_DRY] * 1.2, 0.0, 1.0));
+		// garrigue ground reads darker and greyer (shade and litter under the shrubs)
+		alb *= mix(vec3(1.0), vec3(0.8, 0.8, 0.74), clamp(w[L_SCRUB], 0.0, 1.0));
+		// field mosaic: stubble, ploughed, green (irrigated) and fallow strips
+		float fsel = fract(sin(floor(cb.r * 255.0 + 0.5) * 12.9898) * 43758.5453);
+		vec3 ftint = fsel < 0.3 ? vec3(1.14, 1.05, 0.76) : (fsel < 0.55 ? vec3(0.74, 0.66, 0.58) : (fsel < 0.75 ? vec3(0.66, 0.82, 0.46) : vec3(1.0)));
+		alb *= mix(vec3(1.0), ftint, smoothstep(0.6, 0.95, field));
+	}
 	// wet banks
-	float wetb = smoothstep(0.86, 0.99, wet) * (biome == 1 ? 0.0 : 1.0);
-	alb *= mix(1.0, 0.6, wetb);
+	float wetb = smoothstep(0.9, 0.995, wet) * (biome == 1 ? 0.0 : 1.0);
+	alb *= mix(1.0, 0.72, wetb);
 	rough = mix(rough, 0.3, wetb * 0.8);
 	// below the sea line: wet sand
 	if (water_level > -500.0) {

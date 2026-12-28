@@ -636,7 +636,7 @@ func _dev_camera() -> void:
 		if Game.flag("wnear") and vegetation:
 			# dev: nearest item of each species to the camera target (for framing close-ups)
 			var t := Vector3(v[3], 0, v[5])
-			for sp in 10:
+			for sp in vegetation.species.keys():
 				var best := -1
 				var bd := INF
 				for i in vegetation.it_pos.size():
@@ -647,5 +647,23 @@ func _dev_camera() -> void:
 							best = i
 				if best >= 0:
 					print("WORLD near sp%d at %s (%.0f m)" % [sp, vegetation.it_pos[best], bd])
+	if Game.args.has("wcambattle") and Game.sim:
+		# dev: hover over the fighting (--wcambattle <height>): the closest pair of enemy regiments
+		var hgt := float(Game.arg("wcambattle", "14"))
+		var best := INF
+		var tgt := Vector3.INF
+		var regs: Array = Game.sim.regiments
+		for a in regs:
+			for b in regs:
+				if a.faction < b.faction and a.soldiers.size() > 0 and b.soldiers.size() > 0:
+					var d: float = a.center.distance_to(b.center)
+					if d < best:
+						best = d
+						tgt = (a.center + b.center) * 0.5
+		if tgt != Vector3.INF:
+			tgt.y = height(tgt.x, tgt.z)
+			var want := tgt + Vector3(0, hgt, -hgt * 0.5)
+			_dev_cam.global_position = _dev_cam.global_position.lerp(want, 0.08) if _dev_cam.global_position.distance_to(want) < 60.0 else want
+			_dev_cam.look_at(tgt)
 	if not _dev_cam.current:
 		_dev_cam.current = true

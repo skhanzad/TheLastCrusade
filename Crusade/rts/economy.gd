@@ -366,7 +366,7 @@ func _resource_blocks(type: StringName, pos: Vector3, yaw: float) -> bool:
 
 func in_build_range(type: StringName, faction: int, pos: Vector3) -> bool:
 	var role: StringName = Defs.building(type).get("role", &"")
-	var mult := 3.0 if role == &"camp" else (2.0 if role in [&"tower", &"wall", &"gate"] else 1.0)
+	var mult := 4.0 if role == &"camp" else (2.0 if role in [&"tower", &"wall", &"gate"] else 1.0)
 	var any := false
 	for b in buildings:
 		if not b.alive or b.faction != faction or b.role() in [&"wall", &"gate"]:

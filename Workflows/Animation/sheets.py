@@ -8,7 +8,7 @@ from preview import sheet
 from common import *
 
 CLIPS = ['Idle', 'Walk', 'Run', 'Attack1', 'Attack2', 'Block', 'Hit', 'Death1', 'Death2', 'Shoot', 'Ride', 'RideAttack',
-         'RideShoot', 'Work', 'Cheer', 'Brace', 'Push']
+         'RideShoot', 'Work', 'Cheer', 'Brace', 'Push', 'Guard', 'Attack3', 'Thrust']
 
 
 def one(args):

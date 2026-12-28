@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6j7qiii2y8ug"
-path="res://.godot/imported/AlamBearer_0.png-18c56cf31c99133950f028fbbafe6a5f.ctex"
+path.s3tc="res://.godot/imported/AlamBearer_0.png-18c56cf31c99133950f028fbbafe6a5f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0cec7b09a41ac493f98e4dad984dab4f"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/AlamBearer_0.png"
-dest_files=["res://.godot/imported/AlamBearer_0.png-18c56cf31c99133950f028fbbafe6a5f.ctex"]
+dest_files=["res://.godot/imported/AlamBearer_0.png-18c56cf31c99133950f028fbbafe6a5f.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

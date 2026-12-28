@@ -34,6 +34,10 @@ static func restart() -> void:
 
 
 static func to_menu() -> void:
+	# battles fought for the grand campaign return to the campaign map (leaving early = defeat)
+	if CampaignBridge.active():
+		CampaignBridge.finish(Game.winner if not Game.running else -1)
+		return
 	_reset_state()
 	var t := _tree()
 	if t:

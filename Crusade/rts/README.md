@@ -18,13 +18,17 @@ preloaded RefCounted scripts (no `class_name`):
 ## Rules and numbers (tuning knobs at the top of each file)
 
 - Population counts men at army_scale 1 (regiment = Defs `size`, worker = 1). Defs `pop` of a
-  building is multiplied by `POP_SCALE` (2) and capped at `POP_MAX` (1000).
+  building is multiplied by `POP_SCALE` (1; Defs `pop` already carries the scale) and capped at
+  `POP_MAX` (1000).
 - Build range: within 75 m of one of your buildings (keep 130, camp 55, farm 45); camps may go
-  3x as far (expansion), towers/walls 2x. AI keeps 3-4 m lanes between buildings.
+  4x as far (expansion: 520 m from a keep, 220 m from another camp), towers/walls 2x. AI keeps 3-4 m lanes between buildings.
 - Construction speed: `n_builders^0.75 / Defs time`. Sites start at 10% hp.
 - Damage: `amount * KIND_MULT[kind] * 20 / (20 + armour)` (crush halves armour; arrows x0.1,
   blades x0.5, chop x0.8, boulder x0.4, stone x0.5 - engine shots already carry `vs_building`).
   Stages at 66% / 33%.
+- Masonry (keep/wall/tower/gate, or Defs `flammable` < 0.3) takes hand weapons at x0.15 and
+  ram crush at x0.8 (`MASONRY_HAND_MULT`, `MASONRY_RAM_MULT`; gates take rams in full).
+  Repairs run at x0.3 while the building was hit in the last 8 s (`REPAIR_UNDER_FIRE`).
 - Fire: `b.fire` 0..1 grows with flammability, burns `1.2%/s * max_hp * flammability`, fuel lasts
   ~110 s at full blaze, spreads within ~10 m, workers repairing douse it. Flammability by role
   (camp/farm 1.0, house 0.9, military 0.75, keep 0.25, stone wall 0, palisade 1.2) unless Defs
@@ -56,14 +60,38 @@ preloaded RefCounted scripts (no `class_name`):
 - Build order: houses ahead of the cap, camps, farms, barracks -> range -> stables -> workshop,
   second barracks/stable/range, temple, forge upgrades, towers/walls when threatened (hard+).
   Failed site searches are cached per type (20 s, camps 60 s).
-- Army: weighted unit picks with counters to the scouted enemy mix; the workshop trains first
-  and an unaffordable engine reserves its cost for up to 90 s.
+- Army: weighted unit picks with counters to the scouted enemy mix; the workshop trains first.
+  **Siege priority**: from `workshop_t` until the siege works is placed, and then until the
+  first engine (a ram, wood only) is queued, its cost is held in reserve for as long as it
+  takes - only camps, farms and a house that unblocks training may jump it, the army stops
+  outbidding it (`army_first` off) and at the population ceiling regiments leave room for its
+  crew. Later engines reserve their cost 90 s at a time. The siege works is placed on the
+  enemy-facing edge (45-150 m out, 10 m clearance) and other buildings keep 18 m off it, so
+  engines can roll out. Mid-game (t > 600 s, wood < 400) the worker target grows by 20%.
 - Waves: launched when home power >= `wave_regs * 45 * (1 + 0.3 * waves)` (or pop-capped, or
   late); gather at a staging point, march in <=160 m legs, engage armies met on the way
   (`ai_command attack`), then siege the keep (or raid economy on early waves): breach walls
   found blocking the path, engines first on towers, retreat at 35% strength. Fresh regiments
   reinforce the wave in the field every 20 s; after two waves the general joins and the guard
   is dropped. Threats at home recall far waves.
+- **Siege column** (real sim only): every engine finished joins a column that leaves at once
+  with up to 6 escorts (topped up from home before any wave is reinforced), swings 320 m wide
+  of the mid-map battle line to a flank point, **musters** there until the escort's power beats
+  0.9x the enemy's power within 350 m of its keep (150 s at most), then **strikes**: engines run
+  for their stand-off point (rams 14 m, others 0.8x range) with the escort (up to 10) defending
+  a point just ahead of them; engines halt (45 s max) when foes reach them and the escort does
+  not. Within 650 m of the keep the field wave retargets the keep as well. If the engines die
+  inside 650 m of the keep, the escort storms on as an all-in wave.
+- **Stuck engines**: the sim drives engines straight between 4 m nav waypoints and stops dead
+  when the next 2 m sim cell is a building (no slide, no re-path). The AI watches each of its
+  engines (`sim.blocked` growing while it does not move) and splices in a path found by A*
+  over the sim's own blocker grid in a 60 m box (exact line checks, 0.6 m side clearance);
+  after 6 fruitless tries it heaves the engine onto the nearest free cell centre. The `AI`
+  log line shows `unstuck=paths/nudges`.
+- Events: `AIEV F<n> t=<s> ...` lines for workshop placement, engines queued (and how long the
+  wood was saved), column formed / musters / strikes / engine lost (with the enemies near it) /
+  escort storms on. `--ai-debug` adds `COLDBG` engine traces. `--test-ram-hp N` (balance
+  experiments only) gives the AI's new rams N hp.
 
 ## Public helpers (UI may call with `has_method`)
 
@@ -104,25 +132,29 @@ Passive-player test: drop `--autoplay` (faction 0 is then an idle human).
 - world: resource nodes in `Game.resource_nodes`; rts sets `node.user["slain"] = true` on sheep
   being butchered.
 
-## Measured (headless, real sim/fx/crowd/audio, terrain + command stubbed, 1536 m map)
+## Measured (headless, full stack, real world resources as of the expansion-sites update)
 
-- Passive player vs normal AI: keep destroyed at 24.9 min (wave launched at 10 min, 7 min
-  march over the 1.4 km between start slots, ~6 min storming the keep).
-- AI vs AI (normal, balanced vs rush): 900-1000 men each by 35 min, 3-4 waves per side with
-  big mid-map battles (~500 kills each), waves reach 550-650 m from the enemy keep, but no keep
-  falls within 44 min - defenders fighting next to their production win the attrition.
-- Siege (546 attackers + 2 trebuchets, 2 mangonels vs 338 defenders in a walled town): breach
-  at ~4 min, defenders wiped / keep taken at 5-6 min.
-- Field: the sim's field general runs both armies (this module stands aside); decided at 6.7 min.
-- CPU: whole rts module 12-20 ms per game-second (about 0.2-0.35 ms per frame at 1x),
-  of which the AI brains are 4-10 ms per game-second for two factions.
+`--mode conquest --timescale 8 --quit-after 420 --bench` (55 game-min cap), normal AIs:
+- Passive player (`--seed 1187`, no `--autoplay`): keep destroyed at 28.1 min (29.1 min on the
+  previous resource layout).
+- AI vs AI, seeds 1187 / 7 / 42: workshops placed at 10-13 min, first ram queued 13-17 min,
+  the column leaves at once and rams reach the enemy keep (13-15 m) at 31-37 min in about half
+  the columns, but arrive at 15-215 hp and are hacked apart within seconds (logged killers:
+  men-at-arms/sergeants/ghilman/jandariya and the defender's parked ballistas, mangonels and
+  trebuchets). No keep fell within 55 min on the new layout (keeps 82-100% at the cap). On the
+  previous layout two runs ended at 50.4 and 50.9 min (escort storm, ram crush).
+- Both sides use their full camp caps (6 lumber, 4 mining) - remote expansion sites included.
+- CPU: rts module ~22-24 ms per game-second with 4 games sharing the machine
+  (about 0.4 ms per frame at 1x), AI brains ~7-8 ms per game-second for two factions.
 
 ## Known gaps
 
 - No fog of war: the AI's scouting reads enemy regiments within ~260 m of its scouts/base.
 - Workers fight only through the sim's loner logic; they flee/shelter rather than militia up.
 - Siege mode has no economy pressure on the attacker (fixed army + workshop).
-- Mirrored AI-vs-AI conquest games tend to stalemate (see above); gold runs out around 25-30
-  min on the fallback resource layout, after which armies are food/wood units only.
-- Builders: masonry takes 0.15x hand-weapon and 0.35x ram damage (gates full) - rams are for
-  gates, trebuchets for walls and keeps.
+- Mirrored AI-vs-AI conquest games are not reliably decided inside 40 min: 1.5 km between keeps
+  at 1.2-1.6 m/s engine speed puts the first ram at the enemy keep at 31-37 min at best, and a
+  lone covered ram (1200 hp, armour 25) dies to the first regiment that reaches it. Rams with
+  2400 hp (`--test-ram-hp 2400`) died the same way.
+- The sim's engine movement stops dead on a blocked 2 m cell (no slide/re-path); the AI works
+  around it for its own engines (see "Stuck engines"), player engines are not covered.

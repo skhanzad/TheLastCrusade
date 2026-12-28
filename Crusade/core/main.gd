@@ -5,6 +5,9 @@ extends Node
 func _ready() -> void:
 	var first := not Game.has_meta("launched")
 	Game.set_meta("launched", true)
+	if first and Game.flag("campaign"):
+		Game.to_campaign.call_deferred()
+		return
 	if (first and (Game.flag("battle") or Game.flag("mode"))) or not ResourceLoader.exists("res://ui/menu.tscn"):
 		Game.setup = null   # Battle builds it from the command line
 		get_tree().change_scene_to_file.call_deferred("res://Battle.tscn")

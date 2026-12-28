@@ -625,6 +625,10 @@ def build(ctx):
     lib = {}
     for c in (idle(), locomotion('Walk', False), locomotion('Run', True)):
         lib[c.name] = c
+    import mclips
+    lib['Walk'] = mclips.walk_clip(ctx)[0]
+    lib['Run'] = mclips.run_clip(ctx)[0]
+    lib['Idle'] = mclips.idle_clip(ctx)
     (a1, t1, i1), (a2, t2, i2) = ATTACKS[fam](ctx)
     lib['Attack1'] = Clip('Attack1', int(round(t1 * FPS)), False, keyed(ctx, a1, t1, False), dict(impact=i1 / t1))
     lib['Attack2'] = Clip('Attack2', int(round(t2 * FPS)), False, keyed(ctx, a2, t2, False), dict(impact=i2 / t2))
@@ -643,10 +647,14 @@ def build(ctx):
     lib['Shoot'] = Clip('Shoot', int(round(T * FPS)), False, keyed(ctx, k, T, False), dict(release=rel))
     k, T = work_keys(ctx)
     lib['Work'] = Clip('Work', int(round(T * FPS)), True, keyed(ctx, k, T, True), dict(impact=0.72 / T if fam != 'carry' else 0.5))
+    if fam != 'carry':
+        lib['Work'] = mclips.work_clip(ctx)[0]
     lib['Push'] = push_fn(ctx)
     lib['Ride'] = ride_fn(ctx)
     lib['RideAttack'] = ride_attack_fn(ctx)
     lib['RideShoot'] = ride_shoot_fn(ctx)
+    import combat
+    lib.update(combat.melee_clips(ctx))
     try:
         from deaths import death_clips
         for c in death_clips(ctx):

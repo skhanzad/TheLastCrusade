@@ -100,3 +100,28 @@ func _build(setup: BattleSetup) -> void:
 	Game.running = true
 	Game.battle_started.emit(setup)
 	print("BATTLE_READY mode=%s biome=%s seed=%d" % [setup.mode, setup.biome, setup.seed])
+	if Game.args.has("dump-nodes"):
+		_dump_nodes(Game.arg("dump-nodes"))
+	# Dev: `--campaign-return-after S` leaves a campaign battle after S game seconds (or when it
+	# ends) and returns to the campaign map with the result (headless bridge tests).
+	if Game.args.has("campaign-return-after") and CampaignBridge.active():
+		var limit := float(Game.arg("campaign-return-after", "60"))
+		Game.battle_ended.connect(func(_w: int) -> void: CampaignBridge.finish.call_deferred(Game.winner), CONNECT_ONE_SHOT)
+		while is_inside_tree() and Game.running and Game.time < limit:
+			await get_tree().process_frame
+		if is_inside_tree() and Game.running and CampaignBridge.active():
+			print("CAMPAIGN_RETURN time=%.1f" % Game.time)
+			CampaignBridge.finish(-1)
+
+
+## Dev: `--dump-nodes <abs.json>` writes every resource node, keep and map size (layout checks).
+func _dump_nodes(path: String) -> void:
+	var out := {"size": Game.terrain.map_size if Game.terrain else 0.0, "nodes": [], "buildings": []}
+	for n: ResourceNode in Game.resource_nodes:
+		out.nodes.append([String(n.kind), snappedf(n.pos.x, 0.1), snappedf(n.pos.z, 0.1), n.amount])
+	for b: Building in (Game.economy.buildings if Game.economy else []):
+		out.buildings.append([String(b.type), b.faction, snappedf(b.pos.x, 0.1), snappedf(b.pos.z, 0.1)])
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(out))
+		print("DUMP_NODES %d -> %s" % [out.nodes.size(), path])

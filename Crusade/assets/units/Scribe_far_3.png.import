@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buqxi24phyjks"
-path="res://.godot/imported/Scribe_far_3.png-8412270c4728e922de8f588a5f35e719.ctex"
+path.s3tc="res://.godot/imported/Scribe_far_3.png-8412270c4728e922de8f588a5f35e719.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c8f37a864a7c6ae14dac921290e13641"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/Scribe_far_3.png"
-dest_files=["res://.godot/imported/Scribe_far_3.png-8412270c4728e922de8f588a5f35e719.ctex"]
+dest_files=["res://.godot/imported/Scribe_far_3.png-8412270c4728e922de8f588a5f35e719.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

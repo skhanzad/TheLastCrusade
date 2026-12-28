@@ -2354,7 +2354,8 @@ func _resolve_building_strike(a: Unit) -> void:
 	var e := a.target_engine
 	if e and e.alive:
 		if e.pos.distance_to(a.pos) < siege.radius_of(e) + a.reach + 1.0:
-			siege.damage_engine(e, (6.0 + a.attack * 1.6) * randf_range(0.8, 1.2), &"chop", a.faction)
+			# axes chop timber; swords and spears do far less to a hide-covered frame (Defs "resist")
+			siege.damage_engine(e, (6.0 + a.attack * 1.6) * randf_range(0.8, 1.2), &"chop" if a.wkind == &"chop" else &"blade", a.faction)
 		return
 	var b := a.strike_building
 	if b and b.alive and Game.economy:

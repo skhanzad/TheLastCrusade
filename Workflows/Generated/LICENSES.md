@@ -40,6 +40,19 @@ project's own library textures (Buildings/Textures, Crusade/assets/ground), read
 The generated pixels and meshes are outputs, not model weights. Apache-2.0 and MIT place no restrictions on
 outputs. This note is engineering due diligence, not legal advice. Re-check the model cards before the Steam release.
 
+## Motion capture (unit animations)
+The human unit animations in `Crusade/assets/units/*.glb` (Walk, Run, Idle, Work) are retargeted from the
+CMU Graphics Lab Motion Capture Database (BVH conversion by cgspeed), stored as raw data in
+`Workflows/Animation/mocap/cmu/` and processed by `Workflows/Animation/bvh.py`, `retarget.py` and `mclips.py`.
+The attack, guard and block timing was studied from the CMU swordplay and chopping takes (02_07..09, 79_01, 80_71).
+Licence: free for use in research and commercial projects worldwide. Only reselling the raw data is not allowed.
+Required attribution:
+
+> The data used in this project was obtained from mocap.cs.cmu.edu.
+> The database was created with funding from NSF EIA-0196217.
+
+Takes used: 07_01 (walk), 09_01 (run), 137_41 (idle), 80_71 (chopping work).
+
 ## Content rules followed
 - No real persons' likenesses, logos, trademarks or legible text in any prompt or image.
 - Both faiths are depicted respectfully: heraldry (red cross on white, gold eight-point star on green) and

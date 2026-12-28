@@ -28,11 +28,16 @@ func build(p_world) -> void:
 	river_mat.set_shader_parameter("sea", false)
 	match gen.bid:
 		2:
-			river_mat.set_shader_parameter("shallow_color", Color(0.36, 0.4, 0.28))
-			river_mat.set_shader_parameter("deep_color", Color(0.12, 0.15, 0.1))
-			river_mat.set_shader_parameter("clarity", 0.9)
+			# a big silty river: green-brown body, faster current
+			river_mat.set_shader_parameter("shallow_color", Color(0.3, 0.38, 0.28))
+			river_mat.set_shader_parameter("deep_color", Color(0.07, 0.14, 0.11))
+			river_mat.set_shader_parameter("murk_color", Color(0.36, 0.36, 0.26))
+			river_mat.set_shader_parameter("clarity", 1.0)
 			river_mat.set_shader_parameter("flow_speed", 1.1)
 		_:
+			# clear limestone stream: teal over a pale bed
+			river_mat.set_shader_parameter("shallow_color", Color(0.24, 0.4, 0.36))
+			river_mat.set_shader_parameter("deep_color", Color(0.04, 0.13, 0.15))
 			river_mat.set_shader_parameter("clarity", 1.4)
 	for ri in gen.rivers.size():
 		var r: Dictionary = gen.rivers[ri]
@@ -41,6 +46,33 @@ func build(p_world) -> void:
 	if gen.water_level > -500.0:
 		_sea()
 	_bridges()
+
+
+func _process(_delta: float) -> void:
+	## Push sky/sun colours for the Fresnel reflection and glint (the sky radiance map is
+	## not readable from a spatial shader).
+	var atm = world.atmosphere if world else null
+	if atm == null or atm.sun == null:
+		return
+	var el: float = atm.sun_dir.y
+	var day := smoothstep(-0.08, 0.12, el)
+	var golden := (1.0 - smoothstep(0.03, 0.35, el)) * day
+	var overcast: float = atm.get_meta("overcast", 0.0)
+	var dusty := 1.0 if atm.weather == &"sandstorm" else (0.4 if atm.weather == &"haze" else 0.0)
+	var zen := Color(0.13, 0.25, 0.5).lerp(Color(0.32, 0.3, 0.36), golden * 0.6)
+	var hor := Color(0.46, 0.5, 0.56).lerp(Color(0.85, 0.58, 0.38), golden)
+	var grey := Color(0.42, 0.44, 0.46)
+	zen = zen.lerp(grey, overcast).lerp(Color(0.55, 0.45, 0.32), dusty * 0.6)
+	hor = hor.lerp(grey * 1.1, overcast).lerp(Color(0.7, 0.55, 0.38), dusty * 0.6)
+	var night := Color(0.006, 0.01, 0.022)
+	zen = night.lerp(zen, day)
+	hor = (night * 1.6).lerp(hor, day)
+	var sc: Color = atm.sun.light_color * clampf(atm.sun.light_energy / 1.6, 0.0, 1.2) * (1.0 - overcast * 0.85)
+	for m in [river_mat, sea_mat]:
+		if m:
+			m.set_shader_parameter("sky_zenith", Vector3(zen.r, zen.g, zen.b))
+			m.set_shader_parameter("sky_horizon", Vector3(hor.r, hor.g, hor.b))
+			m.set_shader_parameter("sun_color", Vector3(sc.r, sc.g, sc.b))
 
 
 func _make_textures() -> void:
@@ -164,6 +196,7 @@ func _sea() -> void:
 	sea_mat.set_shader_parameter("deep_color", Color(0.03, 0.2, 0.3))
 	sea_mat.set_shader_parameter("clarity", 3.5)
 	sea_mat.set_shader_parameter("wave_height", 0.12)
+	sea_mat.set_shader_parameter("reflect_boost", 0.06)
 	# fine plane near the map, coarse ring outside
 	var near := PlaneMesh.new()
 	var ext: float = (gen.half + gen.MARGIN) * 2.0

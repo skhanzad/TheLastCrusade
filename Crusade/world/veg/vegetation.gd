@@ -7,10 +7,11 @@ const PM = preload("res://world/veg/plant_meshes.gd")
 const Gen = preload("res://world/gen/terrain_gen.gd")
 const FOLIAGE = preload("res://world/shaders/foliage.gdshader")
 const GRASS = preload("res://world/shaders/grass.gdshader")
+const ORE = preload("res://world/shaders/ore.gdshader")
 const BLOCK := 256.0
 
 ## species: mesh variants, LOD ranges, resource
-enum { OLIVE, CYPRESS, PALM, SHRUB, DRYSHRUB, BERRY, ROCK, STONE, GOLD, REED }
+enum { OLIVE, CYPRESS, PALM, SHRUB, DRYSHRUB, BERRY, ROCK, STONE, GOLD, REED, OAK, PINE, FEATHER, OUTCROP, DEADTREE }
 
 var world
 var gen: Gen
@@ -249,7 +250,7 @@ func _make_species() -> void:
 	var bf := PM.shrub(gen.seed + 300, true, false, true)
 	bf.surface_set_material(0, berry_far)
 	bf.surface_set_material(1, fruit_m)
-	species[BERRY] = _lods([[[bn], 80.0], [[bf], 900.0]], true)
+	species[BERRY] = _lods([[[bn], 110.0], [[bf], 1400.0]], true)
 	# rocks: generated desert boulders near, matching low-poly lumps far
 	var rocks_near: Array = []
 	var rocks_far: Array = []
@@ -284,12 +285,14 @@ func _make_species() -> void:
 		rocks_near = [rock if rock else rock_far]
 		rocks_far = [rock_far]
 	species[ROCK] = _lods([[rocks_near, 200.0], [rocks_far, 650.0]], true)
-	species[STONE] = _lods([[rocks_near, 260.0], [rocks_far, 2600.0]], true)
+	# stone: pale cut-limestone quarry faces with blocks and rubble (one LOD: low poly)
+	species[STONE] = _lods([[[_quarry_mesh(0), _quarry_mesh(1)], 2600.0]], true)
 	species[GOLD] = _lods([[[_gold_mesh()], 2600.0]], true)
 	# reeds along river banks (decoration, no resource)
 	var reeds := _generated("shrub", "Reeds", 0.05, 2.0, true)
 	species[REED] = _lods([[reeds if not reeds.is_empty() else [_with_mat(PM.grass_tuft(gen.seed + 600), shrub_leaf)], 130.0]], false)
 	has_reeds = not reeds.is_empty()
+	_make_more_species()
 
 
 func _tex_avg(tex: Texture2D, fallback: Color) -> Color:
@@ -333,31 +336,16 @@ func _generated(category: String, prefix: String, sway := 0.02, sway_h := 5.0, a
 
 
 func _gold_mesh() -> Mesh:
-	## Dark host rock with gold-flecked quartz seams (second surface is metallic).
-	var rock := PM.outcrop(gen.seed + 500, 1.0, Color(0.36, 0.32, 0.28), 3)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = gen.seed + 501
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 60:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(0.2, 1.4)
-		var c := Vector3(cos(a) * r, rng.randf_range(0.2, 1.1), sin(a) * r)
-		var s := rng.randf_range(0.06, 0.16)
-		PM._blob(st, c, Vector3(s, s * 0.7, s), Color(1, 0.8, 0.3), rng, 2, 4, 0.1, 0.9)
-	st.index()
-	var arr := st.commit_to_arrays()
-	rock.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	rock.surface_set_material(0, _mat(Color.WHITE, 0.0, 1.0, false))
-	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(1.0, 0.76, 0.3)
-	gm.metallic = 1.0
-	gm.roughness = 0.28
-	gm.emission_enabled = true
-	gm.emission = Color(0.35, 0.22, 0.05)
-	gm.emission_energy_multiplier = 0.4
-	rock.surface_set_material(1, gm)
-	return rock
+	## Dark host rock cut by quartz veins (vertex colours over the limestone detail texture)
+	## with glinting gold (ore.gdshader) on the second surface.
+	var m := PM.gold_vein(gen.seed + 500)
+	var rock_m := _mat(Color.WHITE, 0.0, 1.0, false, Vector3.ZERO, _limestone_tex(), 0.0, 0.62, 0.0)
+	rock_m.set_shader_parameter("specular", 0.45)
+	m.surface_set_material(0, rock_m)
+	var om := ShaderMaterial.new()
+	om.shader = ORE
+	m.surface_set_material(1, om)
+	return m
 
 
 # -----------------------------------------------------------------------------
@@ -468,15 +456,16 @@ func _cluster(kind: StringName, center: Vector2, count: int, amount: float) -> i
 		var a := _rng.randf() * TAU
 		var d := sqrt(_rng.randf()) * (5.0 + count * 1.6)
 		var p := center + Vector2(cos(a), sin(a)) * d
-		if not _ok(p, 0.45) or _near_items(p, 3.6):
+		if not _ok(p, 0.45) or _near_items(p, 5.0 if kind == &"stone" else (4.4 if kind == &"gold" else 3.4)):
 			continue
+		# deposits sized to read from the RTS camera (radius = where workers stand)
 		match kind:
 			&"stone":
-				_add(STONE, p, _rng.randf_range(1.7, 2.4), &"stone", amount, 1.6, &"rock")
+				_add(STONE, p, _rng.randf_range(0.8, 1.0), &"stone", amount, 2.0, &"rock")
 			&"gold":
-				_add(GOLD, p, _rng.randf_range(0.9, 1.15), &"gold", amount, 1.6, &"gold")
+				_add(GOLD, p, _rng.randf_range(0.9, 1.12), &"gold", amount, 1.9, &"gold")
 			_:
-				_add(BERRY, p, _rng.randf_range(0.9, 1.15), &"food", amount, 1.1, &"berries")
+				_add(BERRY, p, _rng.randf_range(1.15, 1.4), &"food", amount, 1.3, &"berries")
 		n += 1
 	return n
 
@@ -512,25 +501,50 @@ func _area_ok(p: Vector2, need: float) -> bool:
 # -----------------------------------------------------------------------------
 ## angle 0 = towards the enemy; [kind, angle, dist, count, amount, clear radius]
 const KIT := [
-	[&"wood", 2.5, 98.0, 18, 0.0, 22.0],
-	[&"wood", -2.2, 122.0, 16, 0.0, 22.0],
-	[&"food", 0.9, 66.0, 6, 125.0, 9.0],
+	[&"wood", 2.5, 98.0, 22, 0.0, 24.0],
+	[&"wood", -2.2, 122.0, 20, 0.0, 24.0],
+	[&"food", 0.9, 66.0, 8, 150.0, 10.0],
 	[&"stone", 1.75, 92.0, 4, 400.0, 10.0],
 	[&"gold", -1.45, 96.0, 4, 700.0, 10.0],
-	[&"wood", 0.4, 150.0, 12, 0.0, 20.0],
+	[&"wood", 0.4, 150.0, 16, 0.0, 22.0],
 	[&"stone", -2.85, 160.0, 3, 400.0, 10.0],
 	[&"gold", 2.95, 165.0, 3, 700.0, 10.0],
 ]
 
+## Expansion sites further out (same format; distances are for a 1.5 km map and scale with
+## the map). Each site groups a few deposits ~30-50 m apart so one Mining Camp or Lumber Camp
+## serves it: the reason to leave the castle and expand.
+const EXPANSIONS := [
+	# forward-left: rich mine (gold + stone), a grove and berries
+	[&"gold", 0.85, 300.0, 6, 900.0, 12.0],
+	[&"stone", 0.97, 300.0, 5, 600.0, 11.0],
+	[&"wood", 0.69, 322.0, 22, 0.0, 24.0],
+	[&"food", 0.9, 262.0, 6, 150.0, 9.0],
+	# forward-right: quarry with some gold and a larger wood
+	[&"stone", -0.9, 320.0, 6, 700.0, 12.0],
+	[&"gold", -1.02, 318.0, 4, 900.0, 10.0],
+	[&"wood", -0.74, 342.0, 26, 0.0, 26.0],
+	# flanks: forests with food or gold, safer to hold than the forward sites
+	[&"wood", 1.35, 205.0, 34, 0.0, 30.0],
+	[&"food", 1.12, 196.0, 8, 150.0, 10.0],
+	[&"wood", -1.35, 215.0, 30, 0.0, 28.0],
+	[&"gold", -1.12, 205.0, 4, 800.0, 10.0],
+]
+
 
 func _start_kits() -> void:
+	_place_kit(KIT, 1.0)
+	_place_kit(EXPANSIONS, clampf(gen.size / 1536.0, 0.62, 1.3))
+
+
+func _place_kit(table: Array, dist_scale: float) -> void:
 	var a: Vector3 = gen.slots[0].pos
 	var b: Vector3 = gen.slots[1].pos
 	var to_b := Vector2(b.x - a.x, b.z - a.z).normalized()
-	for e in KIT:
+	for e in table:
 		var kind: StringName = e[0]
 		var ang: float = e[1]
-		var dist: float = e[2]
+		var dist: float = e[2] * dist_scale
 		var cnt: int = e[3]
 		var amount: float = e[4]
 		var need: float = e[5]
@@ -573,10 +587,17 @@ func _contested() -> void:
 	var b: Vector3 = gen.slots[1].pos
 	var axis := Vector2(b.x - a.x, b.z - a.z).normalized()
 	var perp := Vector2(-axis.y, axis.x)
+	var s := clampf(gen.size / 1536.0, 0.62, 1.3)
 	var picks := [[&"gold", perp * 150.0 + axis * 30.0, 5, 800.0], [&"stone", perp * -240.0 + axis * 60.0, 5, 600.0],
-		[&"wood", perp * 320.0 - axis * 40.0, 24, 0.0]]
+		[&"wood", perp * 320.0 - axis * 40.0, 24, 0.0],
+		# the richest gold sits near the centre line: worth fighting over
+		[&"gold", perp * 70.0 * s, 6, 1000.0],
+		[&"food", perp * -150.0 * s - axis * 60.0 * s, 8, 150.0],
+		[&"stone", (perp * 380.0 + axis * 100.0) * s, 5, 700.0],
+		[&"wood", (perp * -360.0 + axis * 120.0) * s, 30, 0.0]]
 	if gen.size >= 1900.0:
 		picks.append([&"gold", perp * -420.0 - axis * 80.0, 4, 800.0])
+		picks.append([&"stone", perp * 520.0 - axis * 160.0, 5, 700.0])
 	for e in picks:
 		var off: Vector2 = e[1]
 		for side in [1.0, -1.0]:
@@ -593,6 +614,13 @@ func _contested() -> void:
 # natural scatter
 # -----------------------------------------------------------------------------
 func _scatter() -> void:
+	## Natural cover. Garrigue/terra-rossa patches follow the terrain shader's macro noise
+	## (`_patches`), so dark shrub patches sit on the darker scrub ground; oak/pine maquis
+	## woods climb the stony hills, tamarisk lines the water, olives fill the open ground and
+	## stand in rows around villages. Base surroundings and the lane between the bases stay
+	## open for building and battle.
+	_macro_init()
+	_village_orchards()
 	var grove_n := FastNoiseLite.new()
 	grove_n.seed = gen.seed + 1234
 	grove_n.frequency = 0.006
@@ -603,18 +631,20 @@ func _scatter() -> void:
 	var cell := 7.0 if quality >= 2 else 9.0
 	var cnt := int(gen.size / cell)
 	var tree_density: float = [0.55, 0.05, 0.6, 0.45][gen.bid]
-	var shrub_density: float = [0.5, 0.12, 0.65, 0.45][gen.bid]
+	var shrub_density: float = [0.6, 0.12, 0.7, 0.5][gen.bid]
 	var bases: Array = []
 	for s in gen.slots:
 		bases.append(Vector2(s.pos.x, s.pos.z))
+	var la: Vector2 = bases[0]
+	var lb: Vector2 = bases[1]
+	var lab := lb - la
 	for j in cnt:
 		for i in cnt:
 			var p := Vector2(-gen.half + (i + _rng.randf()) * cell, -gen.half + (j + _rng.randf()) * cell)
-			var near_base := false
+			var db := INF
 			for bp in bases:
-				if (bp as Vector2).distance_squared_to(p) < 75.0 * 75.0:
-					near_base = true
-			if near_base:
+				db = minf(db, (bp as Vector2).distance_to(p))
+			if db < 75.0:
 				continue
 			var k: int = gen.ctl_index(p.x, p.y)
 			if gen.wmask[k] != 0:
@@ -627,37 +657,66 @@ func _scatter() -> void:
 			var rock: float = gen.ctl_b[k * 4 + 1] / 255.0
 			var fert: float = gen.ctl_b[k * 4 + 3] / 255.0
 			var g := grove_n.get_noise_2d(p.x, p.y) * 0.5 + 0.5
+			var slope := _slope_at(p)
+			var pt := _patches(p, slope)
+			var gar := pt.x * (1.0 - smoothstep(0.55, 0.85, wet))
+			var ros := pt.y
+			# open ground: around the bases (building) and along the lane between them (battle)
+			var t := clampf((p - la).dot(lab) / lab.length_squared(), 0.0, 1.0)
+			var lane_d := p.distance_to(la + lab * t)
+			var lane := 1.0 - 0.6 * (1.0 - smoothstep(45.0, 120.0, lane_d)) * smoothstep(0.12, 0.25, t) * (1.0 - smoothstep(0.75, 0.88, t))
+			var keep := smoothstep(75.0, 135.0, db) * lane
+			var fld := 1.0 - float(field) / 255.0
 			# reeds: clumps along wet river banks (not on sandy beaches)
 			if has_reeds and wet > 0.9 and gen.ctl_b[k * 4 + 2] < 60 and _rng.randf() < 0.6:
-				for t in 3:
+				for t2 in 3:
 					var q := p + Vector2(_rng.randf_range(-3.5, 3.5), _rng.randf_range(-3.5, 3.5))
 					if _ok(q, 0.6) and not _near_items(q, 1.8):
 						_add(REED, q, _rng.randf_range(0.75, 1.2))
 			var r := _rng.randf()
-			# trees: groves where the grove noise is high and the soil is decent
-			var tp := smoothstep(0.52, 0.78, g) * (0.25 + fert) * tree_density * (1.0 - rock)
+			# trees: groves where the grove noise is high and the soil is decent, maquis woods
+			# where garrigue meets the grove noise on the hills
+			var tp := smoothstep(0.5, 0.78, g) * (0.25 + fert) * tree_density * (1.0 - rock)
+			if gen.bid != 1:
+				tp = maxf(tp, smoothstep(0.42, 0.72, g) * gar * tree_density * (0.6 + minf(slope * 3.0, 0.8)) * (1.0 - rock * 0.6))
 			if gen.bid == 1:
-				tp = smoothstep(0.55, 0.85, wet) * 0.9
+				tp = smoothstep(0.55, 0.85, wet) * 0.9 + smoothstep(0.12, 0.3, wet) * (1.0 - smoothstep(0.4, 0.6, wet)) * 0.05
 			elif gen.bid == 2:
 				tp = maxf(tp, smoothstep(0.6, 0.9, wet) * 0.6)
-			tp *= 1.0 - float(field) / 255.0
+			else:
+				tp = maxf(tp, smoothstep(0.7, 0.92, wet) * 0.35)
+			tp *= fld * minf(1.0, keep + 0.35)
 			if r < tp * 0.55:
 				if _ok(p, 0.42) and not _near_items(p, 3.8):
-					var sp := _tree_sp_for(p)
-					_add(sp, p, _rng.randf_range(0.8, 1.25), &"wood", 100.0 if sp == OLIVE else 120.0, 0.9 if sp != PALM else 0.7, &"tree")
+					var sp := _tree_ctx(p, wet, slope, rock, gar)
+					var sc := _rng.randf_range(0.8, 1.25) * (0.8 if sp == FEATHER else 1.0)
+					_add(sp, p, sc, &"wood", 100.0 if sp == OLIVE else 120.0, 0.9 if sp != PALM else 0.7, &"tree")
 				continue
-			# shrubs and rocks
+			# shrubs: dense in garrigue patches, a scatter elsewhere, few on red soil
 			var sn := shrub_n.get_noise_2d(p.x, p.y) * 0.5 + 0.5
-			var shp := smoothstep(0.35, 0.75, sn) * shrub_density * (1.0 - float(field) / 255.0)
+			var shp := (smoothstep(0.4, 0.8, sn) * 0.4 + gar * 1.0) * shrub_density * fld * keep * (1.0 - ros * 0.5)
 			if r < tp * 0.55 + shp * 0.5:
-				if _ok(p, 0.5) and not _near_items(p, 2.0):
-					var dry := wet < 0.35 or gen.bid == 1 or _rng.randf() < 0.3
-					_add(DRYSHRUB if dry else SHRUB, p + Vector2(_rng.randf_range(-2, 2), _rng.randf_range(-2, 2)), _rng.randf_range(0.6, 1.4))
+				var n := 1 + int(gar * 1.3 * keep)
+				for m in n:
+					var q := p + Vector2(_rng.randf_range(-cell * 0.5, cell * 0.5), _rng.randf_range(-cell * 0.5, cell * 0.5))
+					if _ok(q, 0.5) and not _near_items(q, 1.7):
+						var dry := gen.bid == 1 or (wet < 0.35 and _rng.randf() < (0.55 - gar * 0.3))
+						_add(DRYSHRUB if dry else SHRUB, q, _rng.randf_range(0.65, 1.45) * (1.0 + gar * 0.35))
 				continue
-			var rp := rock * 0.25 + (0.05 if gen.bid == 1 else 0.012)
+			# rocks: boulders on stony ground and below scarps, pale bedrock outcrops on ridges
+			var rp := (rock * 0.25 + gar * 0.03 + (0.05 if gen.bid == 1 else 0.012)) * minf(1.0, keep + 0.3)
 			if r > 1.0 - rp:
 				if _ok(p, 0.7, false) and not _near_items(p, 3.0):
-					_add(ROCK, p, _rng.randf_range(0.5, 1.8) * (1.4 if rock > 0.5 else 1.0))
+					if rock > 0.3 and gen.bid != 1 and _rng.randf() < 0.45:
+						_add(OUTCROP, p, _rng.randf_range(0.8, 1.9))
+					else:
+						_add(ROCK, p, _rng.randf_range(0.5, 1.8) * (1.4 if rock > 0.5 else 1.0))
+				continue
+			# the odd dead tree on dry open ground
+			if r > 0.5 and r < 0.5 + 0.0016 * keep and wet < 0.4 and species.has(DEADTREE):
+				if _ok(p, 0.35) and not _near_items(p, 5.0):
+					_add(DEADTREE, p, _rng.randf_range(0.8, 1.15), &"wood", 60.0, 0.6, &"tree")
+	_paint_aprons()
 
 
 # -----------------------------------------------------------------------------
@@ -666,9 +725,10 @@ func _scatter() -> void:
 func _xf(i: int) -> Transform3D:
 	var s: float = it_scale[i]
 	var sp: int = it_sp[i]
-	var basis := Basis(Vector3.UP, it_rot[i]).scaled(Vector3(s, s * (1.0 if sp == ROCK or sp == STONE else _rng.randf_range(0.92, 1.1)), s))
+	var hard := sp == ROCK or sp == STONE or sp == GOLD or sp == OUTCROP
+	var basis := Basis(Vector3.UP, it_rot[i]).scaled(Vector3(s, s * (1.0 if hard else _rng.randf_range(0.92, 1.1)), s))
 	var p: Vector3 = it_pos[i]
-	var sink := 0.25 if sp == ROCK or sp == STONE or sp == GOLD else 0.05
+	var sink := (0.25 if sp != STONE else 0.12) if hard else 0.05
 	return Transform3D(basis, p - Vector3(0, sink * s, 0))
 
 
@@ -782,43 +842,67 @@ func _hide(i: int) -> void:
 # grass
 # -----------------------------------------------------------------------------
 func _make_grass() -> void:
+	## GPU ground cover around the camera (no CPU cost): grass tussocks, summer forbs and
+	## pebbles, each one MultiMesh of identity instances placed by grass.gdshader.
 	clear_img = Image.create_empty(gen.m, gen.m, false, Image.FORMAT_L8)
 	clear_tex = ImageTexture.create_from_image(clear_img)
-	var grid: int = [0, 150, 200, 240][quality]
-	if grid == 0:
+	var q := quality
+	var gg: int = [0, 130, 180, 220][q]
+	if gg == 0:
 		return
-	grass_mat = ShaderMaterial.new()
-	grass_mat.shader = GRASS
+	grass = _cover("Grass", PM.grass_clump(gen.seed + 77, 16), gg, 0.66, 0, 1, 90.0)
+	grass_mat = grass.multimesh.mesh.surface_get_material(0)
+	var fg: int = [0, 0, 56, 72][q]
+	if fg > 0:
+		_cover("Forbs", PM.forbs(gen.seed + 78), fg, 1.7, 1, 4, 70.0)
+	var sg: int = [0, 50, 70, 84][q]
+	_cover("Pebbles", PM.pebbles(gen.seed + 79), sg, 1.0, 2, 4, 45.0)
+
+
+var covers: Array = []   ## [MultiMeshInstance3D, max camera height above ground]
+
+
+func _cover(nm: String, mesh: Mesh, grid: int, spacing: float, mode: int, variants: int, max_h: float, dens := 1.0) -> MultiMeshInstance3D:
+	var m := ShaderMaterial.new()
+	m.shader = GRASS
 	var r = world.render
-	grass_mat.set_shader_parameter("heightmap", r.hm_tex)
-	grass_mat.set_shader_parameter("ctl_a", r.ca_tex)
-	grass_mat.set_shader_parameter("ctl_b", r.cb_tex)
-	grass_mat.set_shader_parameter("clear_mask", clear_tex)
-	grass_mat.set_shader_parameter("map_half", gen.half)
-	grass_mat.set_shader_parameter("hm_size", float(gen.n))
-	grass_mat.set_shader_parameter("grid", grid)
-	grass_mat.set_shader_parameter("spacing", 0.62)
-	grass_mat.set_shader_parameter("radius", grid * 0.62 * 0.5)
-	grass_mat.set_shader_parameter("biome", gen.bid)
-	var mesh := PM.grass_tuft(gen.seed + 77)
-	mesh.surface_set_material(0, grass_mat)
+	m.set_shader_parameter("heightmap", r.hm_tex)
+	m.set_shader_parameter("ctl_a", r.ca_tex)
+	m.set_shader_parameter("ctl_b", r.cb_tex)
+	m.set_shader_parameter("macro_noise", r.ground.macro)
+	m.set_shader_parameter("clear_mask", clear_tex)
+	m.set_shader_parameter("map_half", gen.half)
+	m.set_shader_parameter("hm_size", float(gen.n))
+	m.set_shader_parameter("grid", grid)
+	m.set_shader_parameter("spacing", spacing)
+	m.set_shader_parameter("radius", grid * spacing * 0.5)
+	m.set_shader_parameter("biome", gen.bid)
+	m.set_shader_parameter("mode", mode)
+	m.set_shader_parameter("variants", variants)
+	m.set_shader_parameter("seed_offset", float(mode) * 131.7)
+	if dens != 1.0:
+		m.set_shader_parameter("density_scale", dens)
+	mesh.surface_set_material(0, m)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
 	mm.instance_count = grid * grid
 	# a fresh MultiMesh buffer is all zeros (degenerate); the shader places instances itself
-	var ident := PackedFloat32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
-	var buf := PackedFloat32Array()
-	for k in grid * grid:
-		buf.append_array(ident)
+	var buf := PackedFloat32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
+	while buf.size() < grid * grid * 12:
+		buf.append_array(buf)   # doubling: a few copies instead of a per-instance loop
+	buf.resize(grid * grid * 12)
 	mm.buffer = buf
-	grass = MultiMeshInstance3D.new()
-	grass.name = "Grass"
-	grass.multimesh = mm
-	grass.custom_aabb = AABB(Vector3(-1e5, -1e3, -1e5), Vector3(2e5, 2e3, 2e5))
-	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	grass.layers = 1 << 3
-	add_child(grass)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = nm
+	mmi.multimesh = mm
+	mmi.custom_aabb = AABB(Vector3(-1e5, -1e3, -1e5), Vector3(2e5, 2e3, 2e5))
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.layers = 1 << 3
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(mmi)
+	covers.append([mmi, max_h])
+	return mmi
 
 
 func set_quality(q: int) -> void:
@@ -828,12 +912,14 @@ func set_quality(q: int) -> void:
 
 
 func _process(_delta: float) -> void:
-	if grass:
-		# skip grass when the camera is high above the ground (RTS zoom)
+	if not covers.is_empty():
+		# skip ground cover when the camera is high above the ground (RTS zoom)
 		var cam := get_viewport().get_camera_3d()
 		if cam:
 			var p := cam.global_position
-			grass.visible = quality > 0 and p.y - world.height(p.x, p.z) < 90.0
+			var above: float = p.y - world.height(p.x, p.z)
+			for c in covers:
+				(c[0] as MultiMeshInstance3D).visible = quality > 0 and above < float(c[1])
 	if _clear_dirty:
 		_clear_dirty = false
 		clear_tex.update(clear_img)
@@ -888,7 +974,7 @@ func clear_area(center: Vector3, radius: float) -> void:
 func burn_area(center: Vector3, radius: float) -> void:
 	for i in _items_in(center, radius * 1.2):
 		var sp: int = it_sp[i]
-		if sp in [ROCK, STONE, GOLD]:
+		if sp in [ROCK, STONE, GOLD, OUTCROP]:
 			continue
 		_set_instance(i, _xf_current(i), Color(0.13, 0.11, 0.1))
 		if sp in [SHRUB, DRYSHRUB, REED] and _rng.randf() < 0.6:
@@ -917,3 +1003,252 @@ func node_depleted(node: ResourceNode) -> void:
 	var i = _node_item.get(node.id)
 	if i != null:
 		_hide(i)
+
+
+# -----------------------------------------------------------------------------
+# extra species: Kermes oak / carob, Aleppo pine, tamarisk or acacia, limestone outcrops,
+# dead trees; quarry meshes; macro-patch sampling shared with terrain.gdshader
+# -----------------------------------------------------------------------------
+var _lime_tex: Texture2D
+
+
+func _limestone_tex() -> Texture2D:
+	## Pale, desaturated rock detail texture (from the library cliff) for quarries and veins.
+	if _lime_tex:
+		return _lime_tex
+	var path := "res://assets/ground/Cliff.png"
+	if ResourceLoader.exists(path):
+		var t := load(path) as Texture2D
+		var img: Image = t.get_image() if t else null
+		if img:
+			img = img.duplicate() as Image
+			if img.is_compressed():
+				img.decompress()
+			img.clear_mipmaps()
+			img.convert(Image.FORMAT_RGBA8)
+			img.resize(512, 512, Image.INTERPOLATE_BILINEAR)
+			img.adjust_bcs(1.45, 0.9, 0.15)
+			img.generate_mipmaps()
+			_lime_tex = ImageTexture.create_from_image(img)
+	return _lime_tex
+
+
+func _quarry_mesh(v: int) -> Mesh:
+	var m := PM.quarry(gen.seed + 450 + v * 17)
+	var mat := _mat(Color.WHITE, 0.0, 1.0, false, Vector3.ZERO, _limestone_tex(), 0.0, 0.88, 0.0)
+	mat.set_shader_parameter("specular", 0.3)
+	return _with_mat(m, mat)
+
+
+func _make_more_species() -> void:
+	var lime := _limestone_tex()
+	var bark := _mat(Color.WHITE, 0.02, 5.0, false)
+	if gen.bid != 1:
+		# Kermes oak and carob: the dark evergreen maquis trees of the Levantine hills
+		var oak_tex := PM.leaf_texture(gen.seed + 21, Color(0.09, 0.14, 0.06), Color(0.27, 0.35, 0.15), 4.0, 2.6, 520, 128)
+		var carob_tex := PM.leaf_texture(gen.seed + 22, Color(0.06, 0.12, 0.05), Color(0.22, 0.31, 0.12), 5.5, 3.4, 400, 128)
+		var near: Array = []
+		for v in 2:
+			var m := PM.oak_cards(gen.seed + 700 + v, v == 1)
+			m.surface_set_material(0, bark)
+			m.surface_set_material(1, _card_mat(carob_tex if v == 1 else oak_tex, 0.02, 5.0, 0.25, 0.7 if v == 1 else 0.85))
+			near.append(m)
+		var far := _with_mat(PM.oak_far(gen.seed + 710), _blob_mat(oak_tex, Vector3(0, 3.3, 0), 5.0))
+		species[OAK] = _lods([[near, 180.0], [[far], 2600.0]], true)
+		# Aleppo pine: tall, open, lighter yellow-green crowns on rocky ground
+		var pine_tex := PM.leaf_texture(gen.seed + 23, Color(0.13, 0.19, 0.08), Color(0.36, 0.43, 0.19), 6.5, 0.7, 520, 96)
+		var pine_bark := _mat(Color.WHITE, 0.015, 10.0, false)
+		var pnear: Array = []
+		for v in 2:
+			var m := PM.pine_cards(gen.seed + 720 + v)
+			m.surface_set_material(0, pine_bark)
+			m.surface_set_material(1, _card_mat(pine_tex, 0.015, 10.0, 0.3, 0.85))
+			pnear.append(m)
+		var pfar := _with_mat(PM.pine_far(gen.seed + 730), _blob_mat(pine_tex, Vector3(0.3, 8.0, 0.2), 10.0))
+		species[PINE] = _lods([[pnear, 220.0], [[pfar], 2600.0]], true)
+	# tamarisk along water (feathery grey-green), umbrella-thorn acacia in desert wadis
+	var acacia := gen.bid == 1
+	var ftex := PM.leaf_texture(gen.seed + 24, Color(0.2, 0.25, 0.18), Color(0.48, 0.53, 0.42), 5.0, 0.6, 600, 96) if not acacia \
+		else PM.leaf_texture(gen.seed + 25, Color(0.16, 0.21, 0.08), Color(0.4, 0.45, 0.22), 2.6, 1.3, 600, 128)
+	var fnear := PM.feather_tree_cards(gen.seed + 740, acacia)
+	fnear.surface_set_material(0, bark)
+	fnear.surface_set_material(1, _card_mat(ftex, 0.03, 4.0, 0.3, 0.9))
+	var ffar := _with_mat(PM.feather_tree_far(gen.seed + 741, acacia), _blob_mat(ftex, Vector3(0, 3.6, 0), 4.0))
+	species[FEATHER] = _lods([[[fnear], 150.0], [[ffar], 2600.0]], true)
+	# limestone outcrops: flat pale bedrock slabs breaking through on the hills
+	var oc: ArrayMesh = PM.outcrop(gen.seed + 760, 1.3, Color(0.9, 0.88, 0.83), 5)
+	var arr := oc.surface_get_arrays(0)
+	var vv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for k in vv.size():
+		vv[k] = Vector3(vv[k].x, vv[k].y * 0.5, vv[k].z)
+	arr[Mesh.ARRAY_VERTEX] = vv
+	var ocm := ArrayMesh.new()
+	ocm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var oc_mat := _mat(Color.WHITE, 0.0, 1.0, false, Vector3.ZERO, lime, 0.0, 0.9, 0.0)
+	oc_mat.set_shader_parameter("specular", 0.25)
+	ocm.surface_set_material(0, oc_mat)
+	species[OUTCROP] = _lods([[[ocm], 1200.0]], true)
+	# dead trees (generated) near, a few bare limbs far
+	var dead := _generated("tree", "DeadTree", 0.01, 5.0, true)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var dc := Color(0.42, 0.38, 0.34)
+	PM._tube(st, Vector3(0, -0.2, 0), Vector3(0.2, 2.6, 0.1), 0.22, 0.12, dc, 4)
+	for k in 3:
+		var a := TAU * k / 3.0
+		PM._tube(st, Vector3(0.15, 2.2, 0.05), Vector3(0.15 + cos(a) * 1.4, 4.2, 0.05 + sin(a) * 1.4), 0.1, 0.03, dc, 3)
+	var dfar := _with_mat(PM._finish(st), _mat(Color.WHITE, 0.0, 5.0, false))
+	species[DEADTREE] = _lods([[dead if not dead.is_empty() else [dfar], 140.0], [[dfar], 900.0]], true)
+
+
+# --- macro patches (CPU replica of terrain.gdshader garrigue_w / rossa_w) ---------------
+var _mac_data := PackedByteArray()
+
+
+func _macro_init() -> void:
+	var r = world.render
+	if r == null or r.ground == null or r.ground.macro == null:
+		return
+	var img: Image = r.ground.macro.get_image()
+	if img and img.get_width() == 256:
+		_mac_data = img.get_data()   # level 0 comes first
+
+
+func _mac2(x: float, z: float, period: float, off: Vector2, ch0: int, ch1: int) -> Vector2:
+	## Bilinear, wrapping sample of two channels of the 256 px macro noise (uv = xz/period + off).
+	var fx := (x / period + off.x) * 256.0 - 0.5
+	var fy := (z / period + off.y) * 256.0 - 0.5
+	var ix := floori(fx)
+	var iy := floori(fy)
+	var tx := fx - ix
+	var ty := fy - iy
+	var x0 := ix & 255
+	var x1 := (x0 + 1) & 255
+	var y0 := (iy & 255) * 1024
+	var y1 := ((iy + 1) & 255) * 1024
+	var d := _mac_data
+	var a := y0 + x0 * 4
+	var b := y0 + x1 * 4
+	var c := y1 + x0 * 4
+	var e := y1 + x1 * 4
+	var v0 := lerpf(lerpf(d[a + ch0], d[b + ch0], tx), lerpf(d[c + ch0], d[e + ch0], tx), ty)
+	var v1 := lerpf(lerpf(d[a + ch1], d[b + ch1], tx), lerpf(d[c + ch1], d[e + ch1], tx), ty)
+	return Vector2(v0, v1) / 255.0
+
+
+func _patches(p: Vector2, slope: float) -> Vector2:
+	## (garrigue, terra rossa) weights at p, matching the terrain shader (minus its 63 m
+	## detail octave, which only frays the edges).
+	if _mac_data.is_empty():
+		return Vector2.ZERO
+	var m1 := _mac2(p.x, p.y, 2300.0, Vector2.ZERO, 2, 1)                 # b, g
+	var m2 := _mac2(p.x, p.y, 410.0, Vector2(0.31, 0.17), 0, 1)          # r, g
+	var gar := smoothstep(0.5, 0.64, m2.x * 0.55 + m1.x * 0.45 + slope * 0.7)
+	var ros := smoothstep(0.54, 0.72, m2.y * 0.6 + m1.y * 0.4)
+	return Vector2(gar, ros)
+
+
+func _slope_at(p: Vector2) -> float:
+	## 1 - normal.y from the 1 m height grid (2 m central differences, no interpolation).
+	var n: int = gen.n
+	var i := clampi(int(p.x + gen.half), 2, n - 3)
+	var j := clampi(int(p.y + gen.half), 2, n - 3)
+	var h: PackedFloat32Array = gen.h
+	var dx: float = h[j * n + i - 2] - h[j * n + i + 2]
+	var dz: float = h[(j - 2) * n + i] - h[(j + 2) * n + i]
+	return 1.0 - 4.0 / sqrt(dx * dx + 16.0 + dz * dz)
+
+
+func _tree_ctx(p: Vector2, wet: float, slope: float, rock: float, gar: float) -> int:
+	## Tree species from the site: tamarisk by water, oak/pine maquis on stony hills and in
+	## garrigue, olives/cypress/palms on the open, cultivable ground (`_tree_sp_for`).
+	var hill := gar > 0.45 or slope > 0.14 or rock > 0.22
+	if gen.bid == 1:
+		return PALM if wet > 0.5 else FEATHER
+	if wet > 0.72 and species.has(FEATHER) and _rng.randf() < 0.45:
+		return FEATHER
+	if hill and species.has(OAK):
+		var r := _rng.randf()
+		if r < (0.28 + rock * 0.6 if gen.bid != 2 else 0.12):
+			return PINE
+		if r < 0.88:
+			return OAK
+	return _tree_sp_for(p)
+
+
+func _village_orchards() -> void:
+	## Cultivated olive groves in rows on the flat ground around villages.
+	if gen.bid == 1 or not species.has(OLIVE):
+		return
+	for v in gen.villages:
+		var c: Vector2 = v.pos
+		var vy: float = v.yaw
+		var want := _rng.randi_range(2, 3)
+		for t in 14:
+			if want <= 0:
+				break
+			var a := _rng.randf() * TAU
+			var d: float = float(v.r) + _rng.randf_range(35.0, 110.0)
+			var oc := c + Vector2(cos(a), sin(a)) * d
+			var sz := Vector2(_rng.randf_range(40.0, 72.0), _rng.randf_range(30.0, 50.0))
+			var yaw := vy + (PI * 0.5 if _rng.randf() < 0.5 else 0.0) + _rng.randf_range(-0.1, 0.1)
+			var ax := Vector2(cos(yaw), sin(yaw))
+			var ay := Vector2(-ax.y, ax.x)
+			var ok := true
+			for s in gen.slots:
+				if Vector2(s.pos.x, s.pos.z).distance_to(oc) < 220.0:
+					ok = false
+			if not ok or not _ok(oc, 0.2) or _near_items(oc, 10.0):
+				continue
+			var sp := _rng.randf_range(7.5, 9.0)
+			var nx := int(sz.x / sp)
+			var ny := int(sz.y / sp)
+			var planted := 0
+			for i in nx:
+				for j in ny:
+					var q := oc + ax * ((i - (nx - 1) * 0.5) * sp) + ay * ((j - (ny - 1) * 0.5) * sp)
+					q += Vector2(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.6, 0.6))
+					var k: int = gen.ctl_index(q.x, q.y)
+					if gen.ctl_a[k * 4 + 1] > 30 or not _ok(q, 0.25) or _near_items(q, 4.0):
+						continue
+					if _rng.randf() < 0.08:
+						continue   # the odd missing tree
+					_add(OLIVE, q, _rng.randf_range(0.82, 1.08), &"wood", 100.0, 0.9, &"tree")
+					planted += 1
+			if planted > 6:
+				want -= 1
+
+
+func _paint_aprons() -> void:
+	## Quarry spoil (pale scree) around stone, dark trampled spoil around gold veins:
+	## written into the control maps so the deposits read from the RTS camera.
+	var m: int = gen.m
+	var changed := false
+	for i in it_pos.size():
+		var sp: int = it_sp[i]
+		if sp != STONE and sp != GOLD:
+			continue
+		var p: Vector3 = it_pos[i]
+		var r: float = (5.5 if sp == STONE else 4.5) * it_scale[i]
+		var a0 := clampi(int((p.x - r + gen.half) / gen.CTL), 0, m - 1)
+		var a1 := clampi(int((p.x + r + gen.half) / gen.CTL) + 1, 0, m - 1)
+		var b0 := clampi(int((p.z - r + gen.half) / gen.CTL), 0, m - 1)
+		var b1 := clampi(int((p.z + r + gen.half) / gen.CTL) + 1, 0, m - 1)
+		for b in range(b0, b1 + 1):
+			for a in range(a0, a1 + 1):
+				var x := -gen.half + a * gen.CTL - p.x
+				var z := -gen.half + b * gen.CTL - p.z
+				var d := sqrt(x * x + z * z) / r
+				if d >= 1.0:
+					continue
+				var w := 1.0 - smoothstep(0.45, 1.0, d + sin(atan2(z, x) * 3.0 + p.x) * 0.12)
+				var k := b * m + a
+				if gen.wmask[k] != 0:
+					continue
+				# rock 0.42 = scree in the terrain shader, still `dry` ground for surface()
+				gen.ctl_b[k * 4 + 1] = maxi(gen.ctl_b[k * 4 + 1], int(w * 107.0))
+				if sp == GOLD:
+					gen.ctl_a[k * 4 + 3] = maxi(gen.ctl_a[k * 4 + 3], int(w * 52.0))
+				changed = true
+	if changed and world.render:
+		world.render.ctl_changed()

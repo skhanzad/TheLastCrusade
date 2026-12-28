@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bx41henhnpwq6"
-path="res://.godot/imported/Archer_far_3.png-c26173e2be29b93f597636b9af698577.ctex"
+path.s3tc="res://.godot/imported/Archer_far_3.png-c26173e2be29b93f597636b9af698577.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e56507e59e294e00298b2c29c16b25ca"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/units/Archer_far_3.png"
-dest_files=["res://.godot/imported/Archer_far_3.png-c26173e2be29b93f597636b9af698577.ctex"]
+dest_files=["res://.godot/imported/Archer_far_3.png-c26173e2be29b93f597636b9af698577.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

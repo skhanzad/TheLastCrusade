@@ -107,7 +107,7 @@ func build(setup: BattleSetup, p_biome_id: int, p_quality := 2) -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_sky_affect = 0.25
-	env.fog_aerial_perspective = 0.75
+	env.fog_aerial_perspective = 0.45
 	env.fog_sun_scatter = 0.25
 	env.fog_height = 30.0
 	env.fog_height_density = 0.0
@@ -120,8 +120,8 @@ func build(setup: BattleSetup, p_biome_id: int, p_quality := 2) -> void:
 	env.volumetric_fog_sky_affect = 0.0
 	env.volumetric_fog_ambient_inject = 0.4
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.02
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.04
 	world_env = WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
 	world_env.environment = env
@@ -141,7 +141,8 @@ func _apply_weather() -> void:
 	if biome_id == 1:
 		dust_col = Color(0.86, 0.68, 0.45)
 	sky_mat.set_shader_parameter("dust_color", dust_col)
-	var base_fog: float = [0.00011, 0.00016, 0.00012, 0.0001][biome_id]
+	# aerial perspective: enough haze that ridges recede in blue-grey layers (dust in the desert)
+	var base_fog: float = [0.00024, 0.00032, 0.00022, 0.0002][biome_id]
 	var turb: float = [6.0, 9.0, 7.0, 5.0][biome_id]
 	var cover: float = [0.18, 0.04, 0.22, 0.32][biome_id]
 	var dust: float = [0.05, 0.18, 0.06, 0.02][biome_id]
@@ -237,7 +238,9 @@ func _update(delta: float) -> void:
 		mist = (1.0 - smoothstep(0.24, 0.34, tod)) * smoothstep(0.17, 0.22, tod) + 0.25 * (1.0 - day)
 	env.fog_height_density = 0.04 * mist
 	env.fog_height = 15.0 if biome_id != 2 else -5.0
-	env.fog_light_color = Color(0.62, 0.68, 0.78).lerp(Color(0.95, 0.72, 0.5), golden * day).lerp(Color(0.05, 0.07, 0.12), 1.0 - day)
+	# day haze: dusty blue-grey (warmer in the desert), golden towards sunset, dark blue at night
+	var haze := Color(0.6, 0.67, 0.78) if biome_id != 1 else Color(0.74, 0.7, 0.64)
+	env.fog_light_color = haze.lerp(Color(0.95, 0.7, 0.48), golden * day).lerp(Color(0.05, 0.07, 0.12), 1.0 - day)
 	env.fog_sun_scatter = 0.15 + 0.5 * golden
 	env.volumetric_fog_density = float(get_meta("vfog", 0.004)) * (1.0 + mist * 2.0)
 	env.tonemap_exposure = lerpf(1.6, 1.0, day)

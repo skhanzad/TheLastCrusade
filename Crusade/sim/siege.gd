@@ -235,6 +235,8 @@ func damage_engine(e: SiegeEngine, amount: float, kind: StringName, attacker_fac
 		if not e.user.has("sim.fire_id") and Game.fx:
 			e.user["sim.fire_id"] = Game.fx.start_fire(e.pos + Vector3.UP * 2.0, radius_of(e) * 0.8, e.fire, -1.0, e.node)
 	var dealt := amount * 20.0 / (20.0 + arm)
+	# heavy timber frames shrug off sword cuts (Defs "resist": kind -> damage multiplier)
+	dealt *= float((e.def().get("resist", {}) as Dictionary).get(kind, 1.0))
 	e.hp -= dealt
 	if e.hp <= 0.0:
 		destroy(e, attacker_faction)
@@ -359,6 +361,7 @@ func _move(e: SiegeEngine, dt: float) -> void:
 	var last := pi == path.size() - 1
 	if dist < (0.3 if last else 1.5):
 		e.user["sim.path_i"] = pi + 1
+		e.user["sim.detoured"] = false
 		if pi + 1 >= path.size():
 			e.vel = Vector3.ZERO
 		return
@@ -375,13 +378,54 @@ func _move(e: SiegeEngine, dt: float) -> void:
 	var fw := Vector3(sin(e.yaw), 0, cos(e.yaw))
 	e.vel = fw * spd
 	var np := e.pos + e.vel * dt
-	if sim.grid.block[sim.grid.cell_of(np.x, np.z)] == 0 or sim.grid.block[sim.grid.cell_of(np.x, np.z)] == 2 and e.type == &"SiegeTower":
+	if _free(e, np):
 		e.pos = np
+		e.user["sim.blocked"] = 0.0
 	else:
-		e.vel = Vector3.ZERO
-		e.user["sim.blocked"] = float(e.user.get("sim.blocked", 0.0)) + dt
+		# Nav paths use 4 m cells and graze building corners on the 2 m blocker grid:
+		# slide along the free axis, then side-step around, then skip the waypoint.
+		var sx := Vector3(e.pos.x + e.vel.x * dt, e.pos.y, e.pos.z)
+		var sz := Vector3(e.pos.x, e.pos.y, e.pos.z + e.vel.z * dt)
+		if absf(e.vel.x) > 0.05 and _free(e, sx):
+			e.pos = sx
+			e.vel = Vector3(e.vel.x, 0, 0)
+		elif absf(e.vel.z) > 0.05 and _free(e, sz):
+			e.pos = sz
+			e.vel = Vector3(0, 0, e.vel.z)
+		else:
+			e.vel = Vector3.ZERO
+		var bt: float = float(e.user.get("sim.blocked", 0.0)) + dt
+		e.user["sim.blocked"] = bt
+		if bt > 1.2 and not e.user.get("sim.detoured", false):
+			_detour(e, path, pi, to / maxf(dist, 0.01))
+		elif bt > 4.0:
+			e.user["sim.path_i"] = pi + 1
+			e.user["sim.blocked"] = 0.0
+			e.user["sim.detoured"] = false
 	e.pos.y = sim.grid.height(e.pos.x, e.pos.z)
 	e.user["sim.wheel"] = float(e.user["sim.wheel"]) + spd * dt
+
+
+func _free(e: SiegeEngine, p: Vector3) -> bool:
+	var b: int = sim.grid.block[sim.grid.cell_of(p.x, p.z)]
+	return b == 0 or (b == 2 and e.type == &"SiegeTower")
+
+
+## Insert a side-step waypoint (left or right of the blocked heading, whichever is free
+## further out) in front of the current one.
+func _detour(e: SiegeEngine, path: PackedVector3Array, pi: int, dir: Vector3) -> void:
+	var side := Vector3(dir.z, 0, -dir.x)
+	for d in [4.0, 7.0, 10.0]:
+		for sgn in [1.0, -1.0]:
+			var q: Vector3 = e.pos + side * sgn * d + dir * 2.0
+			var mid: Vector3 = e.pos + side * sgn * d * 0.5
+			if _free(e, q) and _free(e, mid):
+				path.insert(pi, Vector3(q.x, sim.grid.height(q.x, q.z), q.z))
+				e.user["sim.path"] = path
+				e.user["sim.detoured"] = true
+				e.user["sim.blocked"] = 0.0
+				return
+	e.user["sim.detoured"] = true
 
 
 func _place_node(e: SiegeEngine) -> void:
@@ -502,6 +546,7 @@ func _path_to(e: SiegeEngine, dest: Vector3, run := false) -> void:
 	e.user["sim.path"] = p
 	e.user["sim.path_i"] = 1
 	e.user["sim.dest"] = dest
+	e.user["sim.detoured"] = false
 	e.user["sim.run"] = run
 
 
@@ -756,7 +801,9 @@ func _logic_ram(e: SiegeEngine, tb: Building, now: float) -> void:
 	var b: Variant = _bounds.get(String(e.prop), null)
 	if b is Dictionary:
 		front = float(b.max[2]) + 0.4
-	if dist > front + 0.8:
+	# close enough, or pinned against the footprint's 2 m cells just short of it: ram it
+	var pinned: bool = dist < front + 3.0 and float(e.user.get("sim.blocked", 0.0)) > 0.4
+	if dist > front + 0.8 and not pinned:
 		_path_to(e, cp - to.normalized() * (front + 0.2))
 		return
 	_stop(e)

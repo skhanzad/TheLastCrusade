@@ -98,9 +98,19 @@ func _conquest(_setup: BattleSetup, slots: Array) -> void:
 		if f.is_ai:
 			nw += [0, 0, 2, 4][clampi(diff, 0, 3)]
 		spawn_workers(f, nw, keep)
+		# Campaign battles bring the warband that marched here (setup.sides[i].army); its lord's
+		# retinue replaces the default general.
+		var sd: Dictionary = _setup.sides[f.id] if f.id < _setup.sides.size() else {}
+		var army: Array = sd.get("army", [])
+		var has_hero := false
+		for e in army:
+			if Defs.unit(e.get("unit", &"")).get("hero", false):
+				has_hero = true
 		var gen: StringName = cul.get("general", &"")
-		if gen != &"":
+		if gen != &"" and not has_hero:
 			Game.sim.spawn_regiment(gen, f.id, Game.terrain.ground(pos + fwd * 36.0 + side * 8.0), yaw)
+		if not army.is_empty():
+			deploy_army(f.id, army, _land(pos + fwd * 70.0, pos), yaw)
 	eco.res_spawn.ensure_starts()
 
 

@@ -531,15 +531,19 @@ func _build_herds() -> void:
 	var a: Vector3 = gen.slots[0].pos
 	var b: Vector3 = gen.slots[1].pos
 	var to_b := Vector2(b.x - a.x, b.z - a.z).normalized()
-	# start herds: same relative spot for both sides
-	for e in [[0.25, 52.0]]:
+	# start herds and wild flocks further out: same relative spot for both sides
+	# [angle (0 = towards the enemy), distance on a 1.5 km map, animals, kind]
+	var s := clampf(gen.size / 1536.0, 0.62, 1.3)
+	for e in [[0.25, 52.0, 6, &"Sheep"], [-1.0, 140.0, 6, &"Goat"], [1.25, 250.0, 7, &"Sheep"],
+			[-1.25, 270.0, 7, &"Goat"]]:
+		var dist: float = float(e[1]) * (1.0 if float(e[1]) < 100.0 else s)
 		for side in 2:
 			var base: Vector3 = gen.slots[side].pos
 			var dir := to_b if side == 0 else -to_b
-			var q: Vector2 = Vector2(base.x, base.z) + dir.rotated(float(e[0])) * float(e[1])
+			var q: Vector2 = Vector2(base.x, base.z) + dir.rotated(float(e[0])) * dist
 			q = _free_spot(q)
 			if q != Vector2.INF:
-				_herd(Vector3(q.x, 0, q.y), 6, &"Sheep")
+				_herd(Vector3(q.x, 0, q.y), int(e[2]), &"Goat" if gen.bid == 1 else e[3])
 	# village flocks (neutral food, tended by herders)
 	for vi in village_spots.size():
 		var c: Vector3 = village_spots[vi].center

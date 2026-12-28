@@ -64,6 +64,12 @@ var economy: EconomyApi
 var command: CommandApi
 var avatar: AvatarApi
 
+# Grand campaign (survives scene changes; null outside a campaign). See campaign/CAMPAIGN.md.
+var campaign: CampaignState
+var cmap: CampaignMapApi        ## set by the Campaign scene while it is open
+var csim: CampaignSimApi
+var cui: CampaignUiApi
+
 # --------------------------------------------------------------------------
 # Command line (user args after `--`)
 # --------------------------------------------------------------------------
@@ -167,8 +173,43 @@ func start_battle(s: BattleSetup) -> void:
 	get_tree().change_scene_to_file("res://Battle.tscn")
 
 
-## Return to the main menu (pause menu "Quit to menu", end screens).
+## Open the campaign map: a new campaign (state null: the Campaign scene builds one from
+## Game.campaign_options) or the given/current one.
+var campaign_options := {}
+
+
+func start_campaign(state: CampaignState = null, options := {}) -> void:
+	if state != null:
+		campaign = state
+	elif not options.is_empty():
+		campaign = null
+		campaign_options = options
+	to_campaign()
+
+
+## Switch to the campaign scene (after a battle CampaignBridge.finish() stores the result in
+## campaign.user["pending_result"]; the scene applies it once the simulation is running).
+func to_campaign() -> void:
+	running = false
+	paused = false
+	time_scale = 1.0
+	setup = null
+	_clear_modules()
+	cmap = null
+	csim = null
+	cui = null
+	get_tree().change_scene_to_file("res://Campaign.tscn")
+
+
+## Return to the main menu (pause menu "Quit to menu", end screens). A battle fought for the
+## campaign returns to the campaign map instead (leaving early counts as a defeat).
 func to_menu() -> void:
+	if CampaignBridge.active():
+		CampaignBridge.finish(winner if not running else -1)
+		return
+	cmap = null
+	csim = null
+	cui = null
 	running = false
 	paused = false
 	time_scale = 1.0

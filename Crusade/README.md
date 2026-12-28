@@ -64,5 +64,5 @@ Audio volumes, graphics quality, gore, camera and key options are saved in `user
   performance; `bash tools/integration.sh quick` skips the windowed screenshots.
 - Useful launch flags (after `--`): `--mode conquest|field|siege`, `--seed N`, `--biome levant|desert|river|coast`,
   `--scale F`, `--autoplay` (AI plays both sides), `--timescale F`, `--bench`, `--quit-after S`,
-  `--shot file.png --shot-at S`.
+  `--shot file.png --shot-at S`, `--size 1024|1536|2048`, `--dump-nodes file.json` (resource and building layout).
 - Measured on an RTX 4080 SUPER at 1920x1080: about 85 fps with 4,075 soldiers on the field.

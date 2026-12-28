@@ -63,13 +63,22 @@ class Ctx:
 
     # ------------------------------------------------------------------
     def ucD(self, v):
+        Mt = v.get('_M')
+        if Mt is not None:
+            return Mt['pelvis'] @ Mt['spine'] @ Mt['chest'] @ Mt['upper']
         return E(*v['pelvis']) @ E(*v['spine']) @ E(*v['chest']) @ E(*v['upper'])
 
     def spec(self, v, feet=None):
-        """Convert sampled channel values into a solver spec."""
+        """Convert sampled channel values into a solver spec.  v['_M'] (optional): torso deltas as matrices
+        (mocap), used instead of the euler channels."""
         r = self.r
-        s = {'hips': v['hips'], 'hips_rot': E(*v['pelvis']), 'spine': E(*v['spine']), 'chest': E(*v['chest']),
-             'upper': E(*v['upper']), 'neck': E(*v['neck']), 'head': E(*v['head']), 'look': float(v['look'][0])}
+        Mt = v.get('_M')
+        if Mt is not None:
+            s = {'hips': v['hips'], 'hips_rot': Mt['pelvis'], 'spine': Mt['spine'], 'chest': Mt['chest'],
+                 'upper': Mt['upper'], 'neck': Mt['neck'], 'head': Mt['head'], 'look': float(v['look'][0])}
+        else:
+            s = {'hips': v['hips'], 'hips_rot': E(*v['pelvis']), 'spine': E(*v['spine']), 'chest': E(*v['chest']),
+                 'upper': E(*v['upper']), 'neck': E(*v['neck']), 'head': E(*v['head']), 'look': float(v['look'][0])}
         D = self.ucD(v)
         for sd in 'LR':
             if feet and sd in feet:

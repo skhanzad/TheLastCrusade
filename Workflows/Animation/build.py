@@ -1,6 +1,6 @@
 """Batch pipeline for the human units.
   python build.py lod   Model[,Model..]|P0|ALL     Blender LODs (main ~12.5k, far ~3k) -> out/lod/
-  python build.py bake  Model..                    bake 17 clips, assemble main/_far GLBs -> out/stage/, verify
+  python build.py bake  Model..                    bake 20 clips, assemble main/_far GLBs -> out/stage/, verify
   python build.py ship  Model..                    write .import (loop flags), atomic move into assets/units
   python build.py manifest                         merge out/stage/*.json -> assets/units/manifest.json
 """
@@ -10,8 +10,8 @@ import numpy as np
 from common import *
 
 CLIPS = ['Idle', 'Walk', 'Run', 'Attack1', 'Attack2', 'Block', 'Hit', 'Death1', 'Death2', 'Shoot', 'Ride', 'RideAttack',
-         'RideShoot', 'Work', 'Cheer', 'Brace', 'Push']
-LOOPS = {'Idle', 'Walk', 'Run', 'Ride', 'Work', 'Cheer', 'Brace', 'Push'}
+         'RideShoot', 'Work', 'Cheer', 'Brace', 'Push', 'Guard', 'Attack3', 'Thrust']
+LOOPS = {'Idle', 'Walk', 'Run', 'Ride', 'Work', 'Cheer', 'Brace', 'Push', 'Guard'}
 SPEEDS = {'Walk': 1.4, 'Run': 3.5, 'Push': 0.7}
 JOINTS23 = ['Root', 'Hips', 'Spine', 'Chest', 'UpperChest', 'Neck', 'Head', 'Shoulder.R', 'UpperArm.R', 'LowerArm.R',
             'Hand.R', 'UpperLeg.R', 'LowerLeg.R', 'Foot.R', 'Toes.R', 'Shoulder.L', 'UpperArm.L', 'LowerArm.L', 'Hand.L',

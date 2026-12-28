@@ -690,10 +690,37 @@ func _camp_anchor(kind: StringName, kp: Vector3) -> Vector3:
 	var near: float = float(eco.resources_near(kp, 150.0).get(kind, 0.0))
 	var dried := float(exhausted.get(kind, -1.0)) > Game.time or near < 400.0
 	if dried:
-		var node: ResourceNode = eco.nearest_resource(kind, kp, 560.0, false)
-		if node:
-			return _grove_center(kind, node.pos)
+		return _nearest_rich_site(kind, kp, 560.0)
 	return Vector3.INF
+
+
+var _site_cache := {}
+
+
+func _nearest_rich_site(kind: StringName, kp: Vector3, radius: float) -> Vector3:
+	## The nearest grove / vein / quarry rich enough for a camp (>= 400 within 30 m) and not
+	## served yet - remote expansion sites included, lone trees and stray rocks skipped.
+	var cached: Array = _site_cache.get(kind, [])
+	if not cached.is_empty() and Game.time - float(cached[0]) < 20.0:
+		return cached[1]
+	var cands: Array = []
+	for r: ResourceNode in eco.nodes_near(kp, radius):
+		if r.kind == kind and r.alive and r.source != &"farm":
+			var d: float = eco.flat(r.pos, kp)
+			if d <= radius:
+				cands.append([d, r])
+	cands.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var best := Vector3.INF
+	var step: int = maxi(1, cands.size() / 30)
+	var i := 0
+	while i < cands.size():
+		var gc := _grove_center(kind, (cands[i][1] as ResourceNode).pos)
+		if gc != Vector3.INF:
+			best = gc
+			break
+		i += step
+	_site_cache[kind] = [Game.time, best]
+	return best
 
 
 func _grove_center(kind: StringName, at: Vector3) -> Vector3:
@@ -776,6 +803,21 @@ func _find_spot(type: StringName, anchor: Vector3, rmin: float, rmax: float, pre
 				return p
 		r += 9.0
 	return Vector3.INF
+
+
+func _test_engine_hp(r: Regiment) -> void:
+	## Balance experiments only: `--test-ram-hp N` gives new rams N hp (Defs is not ours to edit).
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--test-ram-hp")
+	if i < 0 or i + 1 >= args.size() or r.type != &"BatteringRam" or r.siege_engine == null:
+		return
+	var e: SiegeEngine = r.siege_engine
+	if e.user.has("ai.test_hp"):
+		return
+	e.user["ai.test_hp"] = true
+	var hp := float(args[i + 1])
+	e.hp = hp * e.hp / maxf(1.0, e.max_hp)
+	e.max_hp = hp
 
 
 func _ev(msg: String) -> void:
@@ -1641,40 +1683,84 @@ func _update_column(home: Array[Regiment]) -> void:
 	# the escort keeps defenders off them, and the field army turns on the keep as well
 	var tgt: Building = enemy.keep
 	_column_push = eco.flat(c, tgt.pos) < 650.0
-	# engines never outrun the escort by much (they wait up to a minute at a time for it)
-	var esc_c := Vector3.ZERO
+	# approach: the escort marches with the engines (25 m ahead of them, forced march while
+	# fresh; regiments already fighting are left to it) and the engines wait whenever less than
+	# half of the escort's men are within 100 m of them (2 min at a time, then 30 s on).
+	# Assault (last 260 m): the escort attacks at the keep and the engines go in.
 	var en := 0.0
+	var near_men := 0.0
 	for r: Regiment in esc2:
-		esc_c += r.center * float(r.alive_count())
 		en += float(r.alive_count())
-	var lag: float = eco.flat(esc_c / en, c) if en > 0.0 else 0.0
-	if lag > 80.0 and eco.flat(c, tgt.pos) > 120.0:
-		if not column.has("lag_t"):
-			column["lag_t"] = Game.time
-			Game.sim.order_halt(eng2)
-		if Game.time - float(column.lag_t) < 60.0:
-			if Game.time - float(column.t_order) > 15.0:
-				column.t_order = Game.time
-				Game.sim.ai_command(fid, esc2, &"defend", c)
-			return
-	elif column.has("lag_t") and Game.time - float(column.lag_t) > 90.0:
-		column.erase("lag_t")
+		if eco.flat(r.center, c) < 100.0:
+			near_men += float(r.alive_count())
+	var dk_e: float = eco.flat(c, tgt.pos)
+	var to_k: Vector3 = tgt.pos - c
+	to_k.y = 0.0
+	to_k = to_k.normalized()
+	var behind := 0.0
+	# enemy engines in range of the column are what wears rams down on the way in: the escort's
+	# horse (or, with no horse, a third of it) rides them down
+	var hunt: Array = []
+	var prey: Regiment = null
+	var pd := 320.0
+	for o in _enemy_regs_near(c, 320.0):
+		if o.role() == &"siege" and o.siege_engine and o.siege_engine.alive and eco.flat(o.center, c) < pd:
+			pd = eco.flat(o.center, c)
+			prey = o
+	if prey:
+		for r: Regiment in esc2:
+			if r.role() == &"cavalry":
+				hunt.append(r)
+		if hunt.is_empty():
+			for i in range(0, esc2.size(), 3):
+				hunt.append(esc2[i])
+		if Game.time - float(column.get("hunt_t", -100.0)) > 15.0:
+			column["hunt_t"] = Game.time
+			Game.sim.ai_command(fid, hunt, &"attack", prey.center)
+	if dk_e > 260.0:
+		if en > 0.0 and Game.time - float(column.t_order) > 10.0:
+			column.t_order = Game.time
+			var free: Array = []
+			for r: Regiment in esc2:
+				if not r.engaged and not (r in hunt):
+					free.append(r)
+			if not free.is_empty():
+				Game.sim.order_move(free, Game.terrain.ground(c + to_k * 25.0), atan2(to_k.x, to_k.z))
+				for r: Regiment in free:
+					if "quick" in r and float(r.get("fatigue")) < 0.5 and r.role() != &"cavalry":
+						r.set("quick", true)
+		var covered: bool = en <= 0.0 or near_men >= en * 0.5
+		if not covered:
+			if not column.has("lag_t"):
+				column["lag_t"] = Game.time
+			var waited: float = Game.time - float(column.lag_t)
+			if waited > 150.0:
+				column["lag_t"] = Game.time
+			elif waited < 120.0:
+				for r: Regiment in eng2:
+					if r.order != Regiment.Order.NONE:
+						Game.sim.order_halt([r])
+				return
+		else:
+			column.erase("lag_t")
+	elif en > 0.0 and (Game.time - float(column.t_order) > 30.0 or not column.get("assault", false)):
+		column.t_order = Game.time
+		column["assault"] = true
+		Game.sim.ai_command(fid, esc2, &"attack", tgt.pos)
 	for r: Regiment in eng2:
 		var e: SiegeEngine = r.siege_engine
 		var rng: float = float(Defs.unit(r.type).get("missile", {}).get("range", 0.0))
 		var stand: float = 14.0 if rng <= 0.0 else rng * 0.8
+		var want: float = maxf(stand + tgt.radius(), behind)
 		var dk: float = eco.flat(tgt.closest_point(e.pos), e.pos)
-		if dk > stand + 50.0:
+		if dk > maxf(stand + 50.0, want + 15.0):
 			var dir: Vector3 = e.pos - tgt.pos
 			dir.y = 0.0
-			var dest: Vector3 = Game.terrain.ground(tgt.pos + dir.normalized() * (stand + 10.0 + tgt.radius()))
-			if r.order != Regiment.Order.MOVE or eco.flat(r.order_pos, dest) > 40.0:
+			var dest: Vector3 = Game.terrain.ground(tgt.pos + dir.normalized() * (want + 10.0))
+			if r.order != Regiment.Order.MOVE or eco.flat(r.order_pos, dest) > 20.0:
 				Game.sim.order_move([r], dest, atan2(-dir.x, -dir.z), -1.0, true)
-		elif r.order_building != tgt or r.order != Regiment.Order.ATTACK:
+		elif (behind <= 0.0 or rng > 0.0) and (r.order_building != tgt or r.order != Regiment.Order.ATTACK):
 			Game.sim.order_attack_building([r], tgt)
-	if not esc2.is_empty() and Game.time - float(column.t_order) > 15.0:
-		column.t_order = Game.time
-		Game.sim.ai_command(fid, esc2, &"defend", c)
 
 
 func _reinforce(home: Array[Regiment]) -> void:
@@ -1771,6 +1857,7 @@ func _update_siege_train(regs: Array[Regiment]) -> void:
 	for r in regs:
 		if r.role() != &"siege" or _in_wave(r) or r in siege_train:
 			continue
+		_test_engine_hp(r)
 		siege_train.append(r)
 		var fwd_pt := _forward_point()
 		Game.sim.order_move([r], fwd_pt + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20)), atan2(_enemy_dir().x, _enemy_dir().z), -1.0, true)

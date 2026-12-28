@@ -79,6 +79,15 @@
   "Push": {
    "loop": true,
    "speed": 0.7
+  },
+  "Guard": {
+   "loop": true
+  },
+  "Attack3": {
+   "loop": false
+  },
+  "Thrust": {
+   "loop": false
   }
  },
  "models": {
@@ -116,27 +125,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7333
     },
     "Attack1": {
-     "length": 1.0,
-     "impact": 0.47
+     "length": 1.1,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 0.9,
-     "impact": 0.478
+     "length": 1.1,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -162,8 +171,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -173,6 +182,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.1,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.1,
+     "impact": 0.46
     }
    }
   },
@@ -219,27 +239,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7333
     },
     "Attack1": {
-     "length": 0.9333,
-     "impact": 0.484
+     "length": 1.0667,
+     "impact": 0.46
     },
     "Attack2": {
-     "length": 1.0,
-     "impact": 0.52
+     "length": 1.0667,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -265,8 +285,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -276,6 +296,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.0667,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.0667,
+     "impact": 0.46
     }
    }
   },
@@ -322,27 +353,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7333
     },
     "Attack1": {
-     "length": 1.2667,
-     "impact": 0.464
+     "length": 1.3333,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 1.1,
-     "impact": 0.5
+     "length": 1.3333,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -368,8 +399,8 @@
      "release": 0.477
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -379,6 +410,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.3333,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.3333,
+     "impact": 0.46
     }
    }
   },
@@ -416,27 +458,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1333
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7667
     },
     "Attack1": {
      "length": 1.0,
-     "impact": 0.5
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 0.9,
-     "impact": 0.5
+     "length": 1.0,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -462,8 +504,8 @@
      "release": 0.594
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -473,6 +515,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.0,
+     "impact": 0.46
     }
    }
   },
@@ -510,27 +563,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7333
     },
     "Attack1": {
-     "length": 0.9333,
-     "impact": 0.484
+     "length": 1.0667,
+     "impact": 0.46
     },
     "Attack2": {
-     "length": 1.0,
-     "impact": 0.52
+     "length": 1.0667,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -556,8 +609,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -567,6 +620,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.0667,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.0667,
+     "impact": 0.46
     }
    }
   },
@@ -622,27 +686,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1333
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7667
     },
     "Attack1": {
-     "length": 1.2667,
-     "impact": 0.464
+     "length": 1.3333,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 1.1,
-     "impact": 0.5
+     "length": 1.3333,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -668,8 +732,8 @@
      "release": 0.477
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -679,6 +743,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.3333,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.3333,
+     "impact": 0.46
     }
    }
   },
@@ -725,27 +800,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7333
     },
     "Attack1": {
-     "length": 1.0,
-     "impact": 0.47
+     "length": 1.1,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 0.9,
-     "impact": 0.478
+     "length": 1.1,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -771,8 +846,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -782,6 +857,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.1,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.1,
+     "impact": 0.46
     }
    }
   },
@@ -828,27 +914,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.0333
     },
     "Run": {
      "length": 0.7
     },
     "Attack1": {
-     "length": 1.2667,
-     "impact": 0.464
+     "length": 1.3,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 1.1,
-     "impact": 0.5
+     "length": 1.3,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -874,8 +960,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -885,6 +971,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.3,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.3,
+     "impact": 0.46
     }
    }
   },
@@ -922,27 +1019,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.0
     },
     "Run": {
-     "length": 0.7
+     "length": 0.6667
     },
     "Attack1": {
-     "length": 1.2667,
-     "impact": 0.464
+     "length": 1.3,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 1.1,
-     "impact": 0.5
+     "length": 1.3,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -968,8 +1065,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -979,6 +1076,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.3,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.3,
+     "impact": 0.46
     }
    }
   },
@@ -1025,27 +1133,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.0333
     },
     "Run": {
      "length": 0.7
     },
     "Attack1": {
-     "length": 0.9333,
-     "impact": 0.484
+     "length": 1.1,
+     "impact": 0.46
     },
     "Attack2": {
      "length": 1.1,
-     "impact": 0.527
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -1082,6 +1190,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.1,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.1,
+     "impact": 0.46
     }
    }
   },
@@ -1137,27 +1256,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.0333
     },
     "Run": {
      "length": 0.7
     },
     "Attack1": {
-     "length": 1.2667,
-     "impact": 0.464
+     "length": 1.3,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 1.1,
-     "impact": 0.5
+     "length": 1.3,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -1183,8 +1302,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -1194,6 +1313,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.3,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.3,
+     "impact": 0.46
     }
    }
   },
@@ -1240,27 +1370,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 0.9667
     },
     "Run": {
-     "length": 0.7
+     "length": 0.6667
     },
     "Attack1": {
-     "length": 0.9333,
-     "impact": 0.484
+     "length": 1.1,
+     "impact": 0.46
     },
     "Attack2": {
      "length": 1.1,
-     "impact": 0.527
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -1297,6 +1427,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.1,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.1,
+     "impact": 0.46
     }
    }
   },
@@ -1361,27 +1502,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1333
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7667
     },
     "Attack1": {
-     "length": 1.0,
-     "impact": 0.47
+     "length": 1.1,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 0.9,
-     "impact": 0.478
+     "length": 1.1,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -1407,8 +1548,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -1418,6 +1559,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.1,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.1,
+     "impact": 0.46
     }
    }
   },
@@ -1464,27 +1616,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1667
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7667
     },
     "Attack1": {
-     "length": 0.9333,
-     "impact": 0.484
+     "length": 1.0667,
+     "impact": 0.46
     },
     "Attack2": {
-     "length": 1.0,
-     "impact": 0.52
+     "length": 1.0667,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -1510,8 +1662,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -1521,6 +1673,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.0667,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.0667,
+     "impact": 0.46
     }
    }
   },
@@ -1585,27 +1748,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1667
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7667
     },
     "Attack1": {
-     "length": 1.2667,
-     "impact": 0.464
+     "length": 1.3,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 1.1,
-     "impact": 0.5
+     "length": 1.3,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -1631,8 +1794,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -1642,6 +1805,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.3,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.3,
+     "impact": 0.46
     }
    }
   },
@@ -1688,27 +1862,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7333
     },
     "Attack1": {
      "length": 1.0,
-     "impact": 0.5
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 0.9,
-     "impact": 0.5
+     "length": 1.0,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -1734,8 +1908,8 @@
      "release": 0.594
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -1745,6 +1919,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.0,
+     "impact": 0.46
     }
    }
   },
@@ -1791,27 +1976,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1333
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7667
     },
     "Attack1": {
-     "length": 0.9333,
-     "impact": 0.484
+     "length": 1.0667,
+     "impact": 0.46
     },
     "Attack2": {
-     "length": 1.0,
-     "impact": 0.52
+     "length": 1.0667,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -1837,8 +2022,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -1848,6 +2033,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.0667,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.0667,
+     "impact": 0.46
     }
    }
   },
@@ -1894,27 +2090,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1667
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7667
     },
     "Attack1": {
-     "length": 1.2667,
-     "impact": 0.464
+     "length": 1.3333,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 1.1,
-     "impact": 0.5
+     "length": 1.3333,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -1940,8 +2136,8 @@
      "release": 0.477
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -1951,6 +2147,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.3333,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.3333,
+     "impact": 0.46
     }
    }
   },
@@ -1997,27 +2204,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1333
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7667
     },
     "Attack1": {
-     "length": 1.0,
-     "impact": 0.47
+     "length": 1.1,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 0.9,
-     "impact": 0.478
+     "length": 1.1,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -2043,8 +2250,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -2054,6 +2261,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.1,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.1,
+     "impact": 0.46
     }
    }
   },
@@ -2091,27 +2309,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7333
     },
     "Attack1": {
-     "length": 1.0,
-     "impact": 0.47
+     "length": 1.1,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 0.9,
-     "impact": 0.478
+     "length": 1.1,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -2137,8 +2355,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -2148,6 +2366,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.1,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.1,
+     "impact": 0.46
     }
    }
   },
@@ -2194,27 +2423,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7333
     },
     "Attack1": {
-     "length": 1.2667,
-     "impact": 0.464
+     "length": 1.3,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 1.1,
-     "impact": 0.5
+     "length": 1.3,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -2240,8 +2469,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -2251,6 +2480,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.3,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.3,
+     "impact": 0.46
     }
    }
   },
@@ -2297,27 +2537,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.1
     },
     "Run": {
-     "length": 0.7
+     "length": 0.7333
     },
     "Attack1": {
-     "length": 0.9333,
-     "impact": 0.484
+     "length": 1.1,
+     "impact": 0.46
     },
     "Attack2": {
      "length": 1.1,
-     "impact": 0.527
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -2354,6 +2594,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.1,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.1,
+     "impact": 0.46
     }
    }
   },
@@ -2400,27 +2651,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.0667
     },
     "Run": {
      "length": 0.7
     },
     "Attack1": {
-     "length": 1.2667,
-     "impact": 0.464
+     "length": 1.3,
+     "impact": 0.45
     },
     "Attack2": {
-     "length": 1.1,
-     "impact": 0.5
+     "length": 1.3,
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -2446,8 +2697,8 @@
      "release": 0.467
     },
     "Work": {
-     "length": 1.6,
-     "impact": 0.45
+     "length": 0.8667,
+     "impact": 0.55
     },
     "Cheer": {
      "length": 1.6
@@ -2457,6 +2708,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.3,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.3,
+     "impact": 0.46
     }
    }
   },
@@ -2494,27 +2756,27 @@
    },
    "clips": {
     "Idle": {
-     "length": 3.0
+     "length": 3.8
     },
     "Walk": {
-     "length": 0.9333
+     "length": 1.0
     },
     "Run": {
-     "length": 0.7
+     "length": 0.6667
     },
     "Attack1": {
-     "length": 0.9333,
-     "impact": 0.484
+     "length": 1.1,
+     "impact": 0.46
     },
     "Attack2": {
      "length": 1.1,
-     "impact": 0.527
+     "impact": 0.45
     },
     "Block": {
-     "length": 0.4
+     "length": 0.7
     },
     "Hit": {
-     "length": 0.5333
+     "length": 0.8
     },
     "Death1": {
      "length": 1.5,
@@ -2551,6 +2813,17 @@
     },
     "Push": {
      "length": 1.2
+    },
+    "Guard": {
+     "length": 2.0
+    },
+    "Attack3": {
+     "length": 1.1,
+     "impact": 0.45
+    },
+    "Thrust": {
+     "length": 1.1,
+     "impact": 0.46
     }
    }
   }
