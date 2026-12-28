@@ -133,6 +133,8 @@ func _apply_common(m: ShaderMaterial) -> void:
 			m.set_shader_parameter("saturation", 0.95)
 		3:
 			m.set_shader_parameter("saturation", 0.95)
+		4:
+			m.set_shader_parameter("saturation", 0.9)
 		_:
 			m.set_shader_parameter("saturation", 0.92)
 

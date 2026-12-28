@@ -77,6 +77,8 @@ func update_foot(av: Node, dt: float) -> void:
 	var depth: float = Game.terrain.water_depth(p.x, p.z)
 	if depth > 0.05:
 		spd *= clampf(1.0 - depth * 0.55, 0.3, 1.0)
+	elif Game.terrain.surface(p.x, p.z) == &"mud":
+		spd *= 0.6
 	var target := wish * spd
 	var on_ground: bool = av.jump_h <= 0.0
 	var accel := FOOT_ACCEL if target.length() >= Vector3(av.vel.x, 0, av.vel.z).length() else FOOT_DECEL
@@ -160,6 +162,8 @@ func update_mount(av: Node, dt: float) -> void:
 	var depth: float = Game.terrain.water_depth(p.x, p.z)
 	if depth > 0.1:
 		target *= clampf(1.0 - depth * 0.4, 0.25, 1.0)
+	elif Game.terrain.surface(p.x, p.z) == &"mud":
+		target *= 0.45 if absf(target) > 4.0 else 0.65
 	if av.stunned > 0.0:
 		target *= 0.2
 	# inertia: a destrier is heavy

@@ -9,12 +9,13 @@ extends Resource
 @export var mode: StringName = &"conquest"
 @export var name := "The Horns of Hattin"
 @export var seed := 1187
-## &"levant" (hills, olive groves, villages), &"desert", &"river" (Jordan valley), &"coast"
+## &"levant" (hills, olive groves, villages), &"desert", &"river" (Jordan valley), &"coast",
+## &"marsh" (Hula / Kabbara / Orontes swamps: reed beds, standing water, mud that slows men and horses)
 @export var biome: StringName = &"levant"
 @export var map_size := 1536.0  ## metres, square, centred on the origin
 @export var time_of_day := 0.36 ## 0 midnight, 0.25 dawn, 0.5 noon, 0.75 dusk
 @export var day_cycle := true
-@export var weather: StringName = &"clear"  ## &"clear" &"haze" &"sandstorm" &"overcast"
+@export var weather: StringName = &"clear"  ## &"clear" (brooding) &"haze" &"overcast" &"storm" &"sandstorm"
 @export var difficulty := 1     ## 0 easy, 1 normal, 2 hard, 3 brutal
 @export var army_scale := 1.0   ## multiplies regiment sizes (0.5 .. 2.0)
 @export var gore := true

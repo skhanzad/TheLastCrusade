@@ -85,6 +85,49 @@ func surface(x: float, z: float) -> StringName:
 	return &"rock" if slope(x, z) > 0.4 else &"grass"
 
 
+## Ground speed multiplier for a soldier on foot at (x, z): 1 firm ground; mud/marsh 0.55;
+## wading by depth (0.3 m ~0.8, 0.8 m ~0.45); sand 0.85; ploughed field 0.92.
+## Mounted troops bog down harder in mud: the sim applies g * (0.55 + 0.45 * g) for cavalry.
+func ground_speed(x: float, z: float) -> float:
+	var d := water_depth(x, z)
+	if d > 0.05:
+		return clampf(1.0 - d * 0.7, 0.3, 1.0)
+	match surface(x, z):
+		&"mud":
+			return 0.55
+		&"sand":
+			return 0.85
+		&"field":
+			return 0.92
+	return 1.0
+
+
+## ground_speed baked on an n x n grid of `cell`-metre cells covering [-half, half]^2,
+## row-major (rows along z), as bytes (speed * 255). Called once per battle by the sim (after
+## build). This default samples ground_speed every 8 m at most; the world module should override
+## it with a fast full-resolution version reading its own masks (marsh, mud, water, fords).
+func bake_ground_speed(n: int, half: float, cell: float) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(n * n)
+	out.fill(255)
+	var step := maxi(1, int(ceil(8.0 / cell)))
+	var cz := 0
+	while cz < n:
+		var cx := 0
+		var z := -half + (cz + step * 0.5) * cell
+		while cx < n:
+			var x := -half + (cx + step * 0.5) * cell
+			var g := ground_speed(x, z)
+			if g < 0.995:
+				var b := clampi(int(g * 255.0), 0, 255)
+				for j in range(cz, mini(cz + step, n)):
+					for i in range(cx, mini(cx + step, n)):
+						out[j * n + i] = b
+			cx += step
+		cz += step
+	return out
+
+
 func in_bounds(p: Vector3, margin := 0.0) -> bool:
 	var h := map_size * 0.5 - margin
 	return absf(p.x) <= h and absf(p.z) <= h

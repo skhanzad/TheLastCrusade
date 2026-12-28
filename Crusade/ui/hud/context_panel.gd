@@ -112,9 +112,13 @@ func _header(tex: Texture2D, title: String, sub: String, glyph := "") -> HBoxCon
 	t.clip_text = true
 	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(t)
-	var s := Style.label(sub, 16, Style.TEXT_DIM, &"italic")
-	s.clip_text = true
-	v.add_child(s)
+	if sub.begins_with("@"):
+		# a flavour line: Latin in blackletter / Arabic in Kufic
+		v.add_child(Style.flavour_label(sub.substr(1), 22 if Style.culture == &"sultanate" else 20, Style.GOLD))
+	else:
+		var s := Style.label(sub, 16, Style.TEXT_DIM, &"italic")
+		s.clip_text = true
+		v.add_child(s)
 	_live["header_v"] = v
 	h.add_child(v)
 	return h
@@ -222,7 +226,7 @@ func _build_none() -> void:
 	for r: Regiment in regs:
 		men += r.alive_count()
 	var ws: Array = cmd.my_workers()
-	_body.add_child(_header(Style.crest(f.culture) if f else null, f.name if f else "", "Your host in the field"))
+	_body.add_child(_header(Style.crest(f.culture) if f else null, f.name if f else "", "@realm" if Style.culture != &"" else "Your host in the field"))
 	var g := GridContainer.new()
 	g.columns = 2
 	g.add_theme_constant_override("h_separation", 18)
@@ -331,23 +335,10 @@ func _build_regiments(regs: Array) -> void:
 	emb.text = "⚔  Take the Field  ·  B"
 	emb.tooltip_text = "Embody a soldier of this regiment and fight in person"
 	emb.focus_mode = Control.FOCUS_NONE
-	emb.custom_minimum_size = Vector2(0, 38)
+	emb.custom_minimum_size = Vector2(0, 40)
 	emb.add_theme_font_override("font", Style.font(&"title_bold"))
 	emb.add_theme_font_size_override("font_size", 18)
-	emb.add_theme_color_override("font_color", Style.GOLD_BRIGHT)
-	var eb := StyleBoxFlat.new()
-	eb.bg_color = Color(0.42, 0.07, 0.06)
-	eb.border_color = Style.GOLD
-	eb.set_border_width_all(1)
-	eb.border_width_bottom = 2
-	eb.set_corner_radius_all(3)
-	eb.set_content_margin_all(6)
-	emb.add_theme_stylebox_override("normal", eb)
-	var ebh := eb.duplicate()
-	ebh.bg_color = Color(0.56, 0.10, 0.08)
-	ebh.border_color = Style.GOLD_BRIGHT
-	emb.add_theme_stylebox_override("hover", ebh)
-	emb.add_theme_stylebox_override("pressed", eb)
+	Style.make_primary(emb)
 	emb.pressed.connect(func() -> void: cmd.embody_selected())
 	_body.add_child(emb)
 

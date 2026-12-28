@@ -73,6 +73,20 @@ vec3 height_normal(vec2 xz, float e) {
 
 // Macro landscape patches. vegetation.gd replicates these two functions on the CPU
 // (`_garrigue` / `_rossa`) so shrubs crowd the dark scrub patches and stay off red soil.
+float t_hash(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float t_vnoise(vec2 p) {
+	// same value noise as grass.gdshader (reed-bed pattern)
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(t_hash(i), t_hash(i + vec2(1.0, 0.0)), f.x), mix(t_hash(i + vec2(0.0, 1.0)), t_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
 float garrigue_w(vec4 m1, vec4 m2, vec4 m3, float slope) {
 	return smoothstep(0.5, 0.64, m2.r * 0.55 + m1.b * 0.45 + (m3.r - 0.5) * 0.14 + slope * 0.7);
 }
@@ -170,10 +184,15 @@ void fragment() {
 		w[L_DRY] = gravel * 0.25 + smoothstep(0.3, 0.6, wet) * 0.6;
 		w[L_GRASS] = smoothstep(0.62, 0.92, wet);
 	} else {
-		// green only right along the water, frayed by noise (summer: the rest is straw)
+		// green season: a lush sward on the flats, in the valleys and along water; drier,
+		// stonier hill slopes and garrigue patches for contrast (grass.gdshader matches this)
 		float gw = wet + (m1.r - 0.5) * 0.3 + (m2.b - 0.5) * 0.22 + (m3.g - 0.5) * 0.16;
-		float green = biome == 2 ? smoothstep(0.5, 0.8, gw) : smoothstep(0.56, 0.88, gw);
 		float gar = garrigue_w(m1, m2, m3, slope);
+		float hill_dry = clamp(smoothstep(0.14, 0.34, slope) + smoothstep(0.66, 0.84, m1.g * 0.6 + m2.r * 0.4) * 0.6, 0.0, 1.0);
+		float green = max(smoothstep(0.04, 0.3, gw) * (1.0 - hill_dry * 0.8) * (1.0 - gar * 0.4), smoothstep(0.45, 0.75, gw));
+		if (biome == 4) {
+			green = max(green, smoothstep(0.3, 0.55, wet) * (1.0 - hill_dry * 0.5));   // marsh: lush wet meadow
+		}
 		float soil = rossa_w(m1, m2, m3);
 		soil = max(soil, smoothstep(0.18, 0.3, slope) * 0.5 * (1.0 - rock));
 		// stony limestone ground: scree speckle on slopes, in garrigue and around outcrops
@@ -198,6 +217,10 @@ void fragment() {
 	ov[5] = smoothstep(0.9, 0.95, wet + bank_n) * (1.0 - sand * 0.7) * (biome == 1 ? 0.0 : 0.6);
 	oi[5] = L_PEBBLES;
 	ov[0] = smoothstep(0.95, 0.995, wet + bank_n) * (1.0 - sand * 0.7) * (biome == 1 ? 0.0 : 0.85);
+	if (biome == 4) {
+		// marsh: broad mud flats and peaty fringes around the open water
+		ov[0] = max(ov[0], smoothstep(0.84, 0.95, wet + bank_n * 2.5) * 0.9);
+	}
 	oi[0] = L_MUD;
 	float scree = smoothstep(0.1, 0.38, rock) * (1.0 - smoothstep(0.5, 0.8, rock)) * smoothstep(0.3, 0.6, m3.b + 0.15);
 	ov[1] = scree * 0.85;
@@ -277,8 +300,8 @@ void fragment() {
 					// pale grey Levantine limestone instead of tan sandstone
 					smp[k].rgb = mix(smp[k].rgb, vec3(sl) * vec3(1.06, 1.05, 1.0) * 1.12, l == L_CLIFF ? 0.72 : 0.45);
 				} else if (l == L_GRASS) {
-					// olive-green riverside growth, not lawn
-					smp[k].rgb = mix(vec3(sl), smp[k].rgb, 0.8) * vec3(1.04, 1.0, 0.9);
+					// lush spring sward
+					smp[k].rgb = mix(vec3(sl), smp[k].rgb, 1.08) * vec3(0.97, 1.02, 0.88);
 				}
 			}
 			hmax = max(hmax, smp[k].a + wt[k]);
@@ -314,6 +337,15 @@ void fragment() {
 		// straw hue drifts between golden, bleached and grey-sage swards
 		float hue = smoothstep(0.3, 0.7, m2.b * 0.6 + m1.r * 0.4);
 		alb *= mix(vec3(1.0), mix(vec3(1.05, 1.0, 0.86), vec3(0.93, 0.96, 0.95), hue), clamp(w[L_DRY] * 1.2, 0.0, 1.0));
+		// green sward hue: yellow-green flushes and deep / blue-green swales
+		float ghue = smoothstep(0.35, 0.75, m2.a * 0.5 + m1.g * 0.3 + m3.r * 0.2);
+		float wg = clamp(w[L_GRASS], 0.0, 1.0);
+		alb *= mix(vec3(1.0), mix(vec3(1.08, 1.05, 0.8), vec3(0.86, 0.98, 0.96), ghue), wg);
+		// sward texture from afar: darker tussocky swales and lighter grazed flats
+		alb *= mix(1.0, 0.8 + 0.32 * m3.b, wg);
+		// flower meadows read from the RTS camera: crown-daisy gold and anemone-red drifts
+		float flw = smoothstep(0.6, 0.8, m2.b * 0.45 + m3.a * 0.55) * wg;
+		alb = mix(alb, alb * (m1.a > 0.5 ? vec3(1.45, 1.2, 0.45) : vec3(1.5, 0.78, 0.6)), flw * 0.4);
 		// garrigue ground reads darker and greyer (shade and litter under the shrubs)
 		alb *= mix(vec3(1.0), vec3(0.8, 0.8, 0.74), clamp(w[L_SCRUB], 0.0, 1.0));
 		// field mosaic: stubble, ploughed, green (irrigated) and fallow strips
@@ -325,6 +357,20 @@ void fragment() {
 	float wetb = smoothstep(0.9, 0.995, wet) * (biome == 1 ? 0.0 : 1.0);
 	alb *= mix(1.0, 0.72, wetb);
 	rough = mix(rough, 0.3, wetb * 0.8);
+	if (biome == 4 && !outer) {
+		// peat: darker, browner wet meadow
+		alb *= mix(vec3(1.0), vec3(0.8, 0.78, 0.66), smoothstep(0.55, 0.85, wet));
+		// reed beds read from afar as tan-olive stands (same pattern as grass.gdshader mode 3)
+		float beds = smoothstep(0.38, 0.62, t_vnoise(p.xz / 26.0 + 5.3) * 0.65 + t_vnoise(p.xz / 6.0) * 0.35);
+		beds *= smoothstep(0.76, 0.92, wet) * (1.0 - smoothstep(0.15, 0.4, road)) * (1.0 - smoothstep(0.8, 1.4, water_level - p.y));
+		alb = mix(alb, vec3(0.2, 0.19, 0.09) * (0.75 + 0.5 * m3.b), beds * 0.6);
+		// puddles and wet sheen on the mud, churned by hooves and feet
+		float mud = smoothstep(0.84, 0.95, wet + bank_n * 2.5) * (1.0 - smoothstep(0.15, 0.4, road));
+		float pud = smoothstep(0.62, 0.72, m3.r * 0.55 + t_vnoise(p.xz / 2.7) * 0.45) * mud;
+		alb *= mix(1.0, 0.5, pud);
+		rough = mix(rough, 0.35, mud * 0.6);
+		rough = mix(rough, 0.05, pud);
+	}
 	// below the sea line: wet sand
 	if (water_level > -500.0) {
 		float under = 1.0 - smoothstep(water_level - 0.2, water_level + 0.7, p.y);

@@ -176,9 +176,19 @@ func start_battle(s: BattleSetup) -> void:
 ## Open the campaign map: a new campaign (state null: the Campaign scene builds one from
 ## Game.campaign_options) or the given/current one.
 var campaign_options := {}
+var campaign_load := ""              ## save path the campaign scene loads next (load_campaign)
+
+
+## Open the campaign scene on a save file (main menu Continue / Load).
+func load_campaign(path: String) -> void:
+	campaign = null
+	campaign_options = {}
+	campaign_load = path
+	to_campaign()
 
 
 func start_campaign(state: CampaignState = null, options := {}) -> void:
+	campaign_load = ""
 	if state != null:
 		campaign = state
 	elif not options.is_empty():

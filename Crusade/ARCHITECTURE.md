@@ -39,7 +39,7 @@ Each agent owns exactly one folder and must not write anywhere else (except its 
 - `core/game.gd` — autoload **Game**: event bus signals, module registry (`Game.terrain`, `Game.sim`, `Game.crowd`, `Game.fx`, `Game.audio`, `Game.economy`, `Game.command`, `Game.avatar`, `Game.nav`), factions, `Game.time` (scaled clock; also the `game_time` shader global), CLI args, screenshot/bench hooks.
 - `core/defs.gd` — autoload **Defs**: cultures, body models, mounts, **UNITS**, **BUILDINGS**, upgrades, props, clip names, asset paths. All balance numbers live here.
 - `core/soldier.gd`, `regiment.gd`, `building.gd`, `faction.gd`, `siege_engine.gd`, `resource_node.gd`, `battle_setup.gd` — plain data classes shared by every module.
-- `core/nav.gd` — `NavGrid`: native AStarGrid2D, 4 m cells, per-faction gates, `find_path`, `block_rect`, `set_gate`.
+- `core/nav.gd` — `NavGrid`: native AStarGrid2D, 4 m cells, per-faction gates, `find_path`, `block_rect`, `set_gate`, `ground` (ground-speed bytes; bogs weighted and kept out of path smoothing).
 - `core/api/*.gd` — the module contracts. **Each base class is also a working fallback**, so every module can be tested before the others exist. Read the doc comments; they are the spec.
 - `core/battle.gd` — builds modules in order: terrain.build → nav bake → crowd, fx, audio, sim, economy, avatar, command `.start()` → `economy.setup_battle(setup)` → `Game.running = true`, `battle_started`.
 
@@ -134,6 +134,7 @@ Destrier, Courser (27 joints incl. `RiderSocket`, `Stirrup_L/R`), Camel (24 join
 
 **Optional API methods** (added during integration; baselines exist, callers still use `has_method` where noted):
 - `TerrainApi.water_surface(x, z)` (-INF when dry), `time_of_day()` 0..1, `is_night()`, `set_weather(&"clear|haze|sandstorm|overcast")`, `obstacles()` → `[{pos, size: Vector2, yaw}]` baked into the nav grid (village houses, wells). `is_water` = deep impassable water only; fords have `water_depth > 0`.
+- Ground speed (mud, marsh, wading): `TerrainApi.ground_speed(x, z)` returns 1 for firm ground. Mud gives 0.55; wading gives `1 - 0.7*depth` (minimum 0.3); sand 0.85; ploughed field 0.92. `bake_ground_speed(n, half, cell)` → bytes (speed*255, rows along z); the world module overrides it with a fast full-resolution version. `NavGrid` bakes it once (`nav.ground`). It adds path weight `3*(1-g)` and keeps smoothed paths out of bogs (`g < 0.67`) unless an end is in one. The sim reuses it (`grid.gspd`, `grid.ground(x,z)`). Foot soldiers are capped at `g`, cavalry at `g*(0.55+0.45g)`, siege engines at `g²`. Regiment anchors slow the same way, and slogging through mud or water (g < 0.8) adds fatigue `(1-g)*0.008/s` (cavalry 0.012). The avatar slows in mud (×0.6 on foot; ×0.45 at a canter or faster when mounted).
 - `SimApi.knock(s, impulse)`: velocity change in m/s, callers scale by mass. `SimApi.disband(r)` optional (UI has a fallback).
 - `EconomyApi.placement_reason(type, faction, pos, yaw)` → "" when placeable, else a short reason for the placement ghost.
 - `AudioApi.reload_settings()`: re-read volumes from `user://settings.cfg`.

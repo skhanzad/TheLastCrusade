@@ -46,14 +46,23 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 10)
 	add_child(v)
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 18)
+	var mk := Style.mark()
+	if mk:
+		head.add_child(Style.icon_rect(mk, 40))
 	var t := Style.title("Field Manual", 34)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
+	var fl := Style.flavour_label("manual", 30 if Style.culture == &"sultanate" else 26)
+	fl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(fl)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sp)
 	var close := Style.button("Close  F1", func() -> void: visible = false, 16)
 	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(close)
 	v.add_child(head)
-	v.add_child(Style.separator())
+	v.add_child(Style.divider())
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 40)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL

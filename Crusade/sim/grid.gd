@@ -16,6 +16,9 @@ var block := PackedByteArray()  ## 0 free, 1 terrain, 2 building
 var bmap := PackedInt32Array()  ## building slot + 1 (0 = none)
 var blist: Array[Building] = []
 var dirty := false              ## buildings changed; rebuild raster next frame
+const GCELL := 4.0
+var gn := 0                     ## ground-speed cells per side (4 m)
+var gspd := PackedByteArray()   ## ground speed * 255 (mud, marsh, wading); read-only after setup
 
 
 func setup(map_size: float) -> void:
@@ -37,7 +40,29 @@ func setup(map_size: float) -> void:
 				h[row + i] = t.height(-half + i * CELL, z)
 	var t1 := Time.get_ticks_msec()
 	_bake_terrain_block()
-	print("SIM grid %dx%d heights %d ms, blockers %d ms" % [n, n, t1 - t0, Time.get_ticks_msec() - t1])
+	var t2 := Time.get_ticks_msec()
+	gn = int(ceil(map_size / GCELL))
+	var nav := Game.nav
+	if nav and nav.n == gn and is_equal_approx(nav.cell, GCELL) and nav.ground.size() == gn * gn:
+		gspd = nav.ground   # baked once with the nav grid (same 4 m cells)
+	elif t and t.has_method("bake_ground_speed"):
+		gspd = t.bake_ground_speed(gn, half, GCELL)
+	if gspd.size() != gn * gn:
+		gspd.resize(gn * gn)
+		gspd.fill(255)
+	var slow := 0
+	for b in gspd:
+		if b < 240:
+			slow += 1
+	print("SIM grid %dx%d heights %d ms, blockers %d ms, ground %d ms (%.1f%% slow)" % [n, n, t1 - t0, t2 - t1,
+		Time.get_ticks_msec() - t2, 100.0 * slow / maxf(1.0, gspd.size())])
+
+
+## Ground speed multiplier at (x, z) for foot (mud, marsh, wading); thread-safe.
+func ground(x: float, z: float) -> float:
+	var i := clampi(int((x + half) * 0.25), 0, gn - 1)
+	var j := clampi(int((z + half) * 0.25), 0, gn - 1)
+	return gspd[j * gn + i] * 0.0039216 if gn > 0 else 1.0
 
 
 func _bake_terrain_block() -> void:

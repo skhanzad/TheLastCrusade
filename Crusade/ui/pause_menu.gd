@@ -49,6 +49,7 @@ static func make_backdrop(tint := Color(0.04, 0.025, 0.02, 0.55), lod := 2.2) ->
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Style.use_culture(Style.player_culture())
 	theme = Style.theme()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_prev_paused = Game.paused
@@ -74,9 +75,13 @@ func _build() -> void:
 	_main.add_child(v)
 
 	var me := Game.player()
-	var crest := Style.icon_rect(Style.crest(me.culture if me else &"crusader"), 96)
+	var crest := Style.icon_rect(Style.crest(me.culture if me else &"crusader"), 104)
 	crest.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(crest)
+	var fl := Style.flavour_label("pause", 30 if Style.culture == &"sultanate" else 28)
+	if fl is Label:
+		(fl as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(fl)
 	var t := Style.title("Paused", 44)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
@@ -107,6 +112,8 @@ func _build() -> void:
 
 
 func _orn() -> Control:
+	if Style.culture != &"":
+		return Style.divider()
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	for i in 3:
@@ -181,6 +188,8 @@ func _ask(title: String, body: String, on_yes: Callable) -> void:
 		on_yes.call(), 19)
 	yes.custom_minimum_size = Vector2(170, 48)
 	yes.add_theme_color_override("font_color", Style.GOLD_BRIGHT)
+	if Style.culture != &"":
+		Style.make_primary(yes)
 	h.add_child(no)
 	h.add_child(yes)
 	v.add_child(h)

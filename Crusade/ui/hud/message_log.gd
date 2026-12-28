@@ -33,10 +33,11 @@ func add(text: String, _faction: int, pos: Vector3, kind: StringName) -> void:
 	_last_t = now
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.045, 0.03, 0.82)
-	sb.border_color = KIND_COLORS.get(kind, Style.TEXT)
+	var kc: Color = KIND_COLORS.get(kind, Style.TEXT)
+	sb.bg_color = Color(Style.PANEL.darkened(0.15), 0.86)
+	sb.border_color = kc
 	sb.border_width_left = 3
-	sb.set_corner_radius_all(2)
+	sb.set_corner_radius_all(1)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
 	sb.content_margin_top = 4
@@ -49,9 +50,16 @@ func add(text: String, _faction: int, pos: Vector3, kind: StringName) -> void:
 	h.add_theme_constant_override("separation", 8)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(h)
+	var mk := Style.mark()
+	if mk:
+		var mi := Style.icon_rect(mk, 14)
+		mi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if kind != &"info":
+			mi.modulate = kc.lightened(0.2)
+		h.add_child(mi)
 	var l := Style.label(text, 17, KIND_COLORS.get(kind, Style.TEXT), &"body_bold")
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = 370
+	l.custom_minimum_size.x = 350
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
 	if pos != Vector3.INF:

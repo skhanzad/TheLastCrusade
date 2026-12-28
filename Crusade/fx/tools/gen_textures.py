@@ -345,7 +345,8 @@ for k in range(70):
         wdt = rr * r.uniform(0.12, 0.3)
         sel = (Y > py) & (Y < py + length)
         tap = 1 - (Y - py) / length
-        wob = px + 0.004 * np.sin(Y * 60 + k)
+        # real drips run nearly straight: a slow sideways drift, no wiggle
+        wob = px + 0.0022 * np.sin((Y - py) * 7.0 + k) + 0.0008 * np.sin((Y - py) * 19.0 + 2 * k)
         dd = np.abs(X - wob) * W / H
         trail = smoothstep(wdt * np.clip(tap, 0.4, 1), wdt * 0.25, dd) * sel
         tip = smoothstep(wdt * 1.6, wdt * 0.5, np.sqrt((dd) ** 2 + (Y - py - length) ** 2))

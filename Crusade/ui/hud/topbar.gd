@@ -41,7 +41,8 @@ func _ready() -> void:
 	h.add_theme_constant_override("separation", 10)
 	_bar.add_child(h)
 
-	_crest = Style.icon_rect(null, 40)
+	_crest = Style.icon_rect(null, 46)
+	_crest.custom_minimum_size = Vector2(46, 42)
 	h.add_child(_crest)
 	h.add_child(_vsep())
 	for k in Defs.RESOURCES:
@@ -93,7 +94,7 @@ func _ready() -> void:
 	h.add_child(_small_btn("☰", "Menu (Esc)", func() -> void: hud.cmd.open_pause_menu()))
 
 	_balance = Control.new()
-	_balance.custom_minimum_size = Vector2(560, 22)
+	_balance.custom_minimum_size = Vector2(560, 26)
 	_balance.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_balance.mouse_filter = Control.MOUSE_FILTER_PASS
 	_balance.draw.connect(_draw_balance)
@@ -103,11 +104,18 @@ func _ready() -> void:
 
 
 func _vsep() -> Control:
-	var c := ColorRect.new()
-	c.color = Color(Style.GOLD, 0.35)
-	c.custom_minimum_size = Vector2(1, 34)
+	## thin double rule (gold + the culture's accent) with a small lozenge at its middle
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(5, 36)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		var hgt := c.size.y
+		c.draw_rect(Rect2(1, 0, 1, hgt), Color(Style.GOLD, 0.45))
+		if Style.culture != &"":
+			c.draw_rect(Rect2(3, 4, 1, hgt - 8), Color(Style.ACCENT, 0.55))
+		var m := Vector2(2.5, hgt * 0.5)
+		c.draw_colored_polygon(PackedVector2Array([m + Vector2(0, -3.5), m + Vector2(2.5, 0), m + Vector2(0, 3.5), m + Vector2(-2.5, 0)]), Style.GOLD))
 	return c
 
 
@@ -252,7 +260,7 @@ func _update_balance() -> void:
 func _draw_balance() -> void:
 	var w := _balance.size.x
 	var h := 10.0
-	var y := 4.0
+	var y := 6.0
 	var f := Game.player()
 	var foe := _enemy()
 	var cm := f.color if f else Color.RED
@@ -267,3 +275,10 @@ func _draw_balance() -> void:
 	_balance.draw_line(Vector2(w * 0.5, y - 2), Vector2(w * 0.5, y + h + 2), Color(1, 1, 1, 0.35), 1.0)
 	var pts := PackedVector2Array([Vector2(x - 6, y - 4), Vector2(x + 6, y - 4), Vector2(x, y + 3)])
 	_balance.draw_colored_polygon(pts, Style.GOLD_BRIGHT)
+	# the two sides' emblems at the ends of the bar
+	var mk := Style.mark(f.culture if f else &"")
+	var mf := Style.mark(foe.culture if foe else &"")
+	if mk:
+		_balance.draw_texture_rect(mk, Rect2(-24, y - 6, 22, 22), false)
+	if mf:
+		_balance.draw_texture_rect(mf, Rect2(w + 2, y - 6, 22, 22), false)

@@ -427,6 +427,11 @@ func _tree_sp_for(p: Vector2) -> int:
 			return PALM if wet > 0.6 and _rng.randf() < 0.6 else (CYPRESS if _rng.randf() < 0.15 else OLIVE)
 		3:
 			return PALM if (gen.ctl_b[k * 4 + 2] > 60 or _rng.randf() < 0.25) else (CYPRESS if _rng.randf() < 0.15 else OLIVE)
+		4:
+			# marsh islands: tamarisk thickets, oaks on the drier knolls, few olives
+			if species.has(FEATHER) and _rng.randf() < 0.5:
+				return FEATHER
+			return OAK if species.has(OAK) and _rng.randf() < 0.6 else OLIVE
 		_:
 			return CYPRESS if _rng.randf() < 0.18 else OLIVE
 
@@ -630,8 +635,8 @@ func _scatter() -> void:
 	shrub_n.frequency = 0.02
 	var cell := 7.0 if quality >= 2 else 9.0
 	var cnt := int(gen.size / cell)
-	var tree_density: float = [0.55, 0.05, 0.6, 0.45][gen.bid]
-	var shrub_density: float = [0.6, 0.12, 0.7, 0.5][gen.bid]
+	var tree_density: float = [0.55, 0.05, 0.6, 0.45, 0.35][gen.bid]
+	var shrub_density: float = [0.6, 0.12, 0.7, 0.5, 0.35][gen.bid]
 	var bases: Array = []
 	for s in gen.slots:
 		bases.append(Vector2(s.pos.x, s.pos.z))
@@ -648,6 +653,9 @@ func _scatter() -> void:
 				continue
 			var k: int = gen.ctl_index(p.x, p.y)
 			if gen.wmask[k] != 0:
+				# marsh: half-drowned dead trees and snags standing in the shallows
+				if gen.bid == 4 and gen.wmask[k] == 1 and _rng.randf() < 0.035 and species.has(DEADTREE) and not _near_items(p, 9.0):
+					_add(DEADTREE, p, _rng.randf_range(0.7, 1.2))
 				continue
 			var road: int = gen.ctl_a[k * 4]
 			if road > 40:
@@ -668,7 +676,7 @@ func _scatter() -> void:
 			var keep := smoothstep(75.0, 135.0, db) * lane
 			var fld := 1.0 - float(field) / 255.0
 			# reeds: clumps along wet river banks (not on sandy beaches)
-			if has_reeds and wet > 0.9 and gen.ctl_b[k * 4 + 2] < 60 and _rng.randf() < 0.6:
+			if has_reeds and wet > 0.9 and gen.ctl_b[k * 4 + 2] < 60 and _rng.randf() < (0.2 if gen.bid == 4 else 0.6):
 				for t2 in 3:
 					var q := p + Vector2(_rng.randf_range(-3.5, 3.5), _rng.randf_range(-3.5, 3.5))
 					if _ok(q, 0.6) and not _near_items(q, 1.8):
@@ -847,19 +855,47 @@ func _make_grass() -> void:
 	clear_img = Image.create_empty(gen.m, gen.m, false, Image.FORMAT_L8)
 	clear_tex = ImageTexture.create_from_image(clear_img)
 	var q := quality
-	var gg: int = [0, 130, 180, 220][q]
+	var gg: int = [0, 100, 150, 180][q]
 	if gg == 0:
 		return
-	grass = _cover("Grass", PM.grass_clump(gen.seed + 77, 16), gg, 0.66, 0, 1, 90.0)
+	# green season: a dense near sward and a coarser mid layer around it (both centred
+	# on the camera's ground focus, so RTS views get grass where they look)
+	var near_sp := 0.48
+	grass = _cover("Grass", PM.grass_clump(gen.seed + 77, 22), gg, near_sp, 0, 1, 55.0)
 	grass_mat = grass.multimesh.mesh.surface_get_material(0)
-	var fg: int = [0, 0, 56, 72][q]
+	grass_mat.set_shader_parameter("thin_range", Vector2(14.0, 46.0))
+	var mg: int = [0, 110, 150, 170][q]
+	# (sub-pixel from the default RTS height, where it cost ~1 ms GPU: shrinks away by 88 m)
+	var mid := _cover("GrassMid", PM.grass_clump(gen.seed + 78, 12, true), mg, 1.05, 0, 1, 88.0)
+	var mm_mat: ShaderMaterial = mid.multimesh.mesh.surface_get_material(0)
+	_mid_inner = gg * near_sp * 0.5
+	_mid_mat = mm_mat
+	mm_mat.set_shader_parameter("inner", _mid_inner)
+	mm_mat.set_shader_parameter("thin_range", Vector2(45.0, 190.0))
+	mm_mat.set_shader_parameter("seed_offset", 517.3)
+	mm_mat.set_shader_parameter("above_fade", Vector2(62.0, 86.0))
+	var fg: int = [0, 50, 76, 90][q]
 	if fg > 0:
-		_cover("Forbs", PM.forbs(gen.seed + 78), fg, 1.7, 1, 4, 70.0)
+		_cover("Forbs", PM.forbs(gen.seed + 79), fg, 1.15, 1, 8, 65.0)
 	var sg: int = [0, 50, 70, 84][q]
-	_cover("Pebbles", PM.pebbles(gen.seed + 79), sg, 1.0, 2, 4, 45.0)
+	_cover("Pebbles", PM.pebbles(gen.seed + 80), sg, 1.0, 2, 4, 45.0)
+	# reed beds and sedges on wet banks, mud and in the marsh shallows (dry cells exit early)
+	if gen.bid != 1:
+		var rg: int = [0, 60, 76, 88][q]
+		var rm := _cover("Reeds", PM.reeds(gen.seed + 81, q < 2), rg, 1.3, 3, 4, 150.0)
+		(rm.multimesh.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("water_level", gen.water_level)
+		_reeds = rm
+		_reed_r = rg * 1.3 * 0.5
 
 
 var covers: Array = []   ## [MultiMeshInstance3D, max camera height above ground]
+var _mid_mat: ShaderMaterial    ## mid grass layer: leaves a hole for the near layer while it shows
+var _mid_inner := 0.0
+var _mid_hole := true
+var _reeds: MultiMeshInstance3D   ## reed layer: only drawn when wet ground is near the camera focus
+var _reed_r := 0.0
+var _reed_wet := true
+var _reed_t := 0
 
 
 func _cover(nm: String, mesh: Mesh, grid: int, spacing: float, mode: int, variants: int, max_h: float, dens := 1.0) -> MultiMeshInstance3D:
@@ -920,9 +956,36 @@ func _process(_delta: float) -> void:
 			var above: float = p.y - world.height(p.x, p.z)
 			for c in covers:
 				(c[0] as MultiMeshInstance3D).visible = quality > 0 and above < float(c[1])
+			if _mid_mat and grass and grass.visible != _mid_hole:
+				_mid_hole = grass.visible
+				_mid_mat.set_shader_parameter("inner", _mid_inner if _mid_hole else 0.0)
+			if _reeds:
+				_reed_t -= 1
+				if _reed_t <= 0:
+					_reed_t = 12
+					_reed_wet = _wet_near(cam, above)
+				_reeds.visible = _reeds.visible and _reed_wet
 	if _clear_dirty:
 		_clear_dirty = false
 		clear_tex.update(clear_img)
+
+
+func _wet_near(cam: Camera3D, above: float) -> bool:
+	## Any reed habitat (wet > 0.74) under the reed layer's grid? (same focus as grass.gdshader)
+	var p := cam.global_position
+	var fwd := -cam.global_basis.z
+	var shift := Vector2(fwd.x, fwd.z) * (maxf(above, 0.0) / maxf(-fwd.y, 0.25))
+	if shift.length() > _reed_r * 0.85:
+		shift = shift.normalized() * _reed_r * 0.85
+	var f := Vector2(p.x, p.z) + shift
+	for j in range(-4, 5):
+		for i in range(-4, 5):
+			var q := f + Vector2(i, j) * (_reed_r / 4.0)
+			if absf(q.x) >= gen.half or absf(q.y) >= gen.half:
+				continue
+			if gen.ctl_a[gen.ctl_index(q.x, q.y) * 4 + 2] > 188:
+				return true
+	return false
 
 
 # -----------------------------------------------------------------------------

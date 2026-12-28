@@ -6,7 +6,7 @@ extends StyleBox
 ## Every field is exported so Resource.duplicate() keeps it (the HUD duplicates theme boxes).
 ## Only draw commands on the control's own canvas item; nothing is generated per frame.
 
-enum Corner { NONE, CROSS, STAR, DIAMOND, NOTCH }
+enum Orn { NONE, CROSS, STAR, DIAMOND, NOTCH }
 
 @export var bg := Color(0, 0, 0, 0)
 @export var frame: Texture2D
@@ -24,7 +24,7 @@ enum Corner { NONE, CROSS, STAR, DIAMOND, NOTCH }
 @export var inner_inset := 3.0
 @export var inner_width := 1.0
 @export var bevel := 0.0                  ## top highlight / bottom shade strength
-@export var corner: Corner = Corner.NONE
+@export var corner: Orn = Orn.NONE
 @export var corner_color := Color(1, 1, 1, 1)
 @export var corner_size := 4.0
 @export var corner_inset := 0.0
@@ -73,7 +73,7 @@ func _draw(ci: RID, rect: Rect2) -> void:
 		var r2 := rect.grow(-inner_inset)
 		if r2.size.x > 2.0 and r2.size.y > 2.0:
 			_outline(ci, r2, inner, inner_width)
-	if corner != Corner.NONE and corner_color.a > 0.0:
+	if corner != Orn.NONE and corner_color.a > 0.0:
 		var k := corner_inset if corner_inset > 0.0 else border_width + 1.0 + corner_size * 0.5
 		for p in [rect.position + Vector2(k, k), Vector2(rect.end.x - k, rect.position.y + k),
 				Vector2(rect.position.x + k, rect.end.y - k), rect.end - Vector2(k, k)]:
@@ -92,19 +92,19 @@ func _corner(ci: RID, p: Vector2) -> void:
 	var rs := RenderingServer
 	var s := corner_size
 	match corner:
-		Corner.CROSS:
+		Orn.CROSS:
 			var t := maxf(1.0, s * 0.36)
 			rs.canvas_item_add_rect(ci, Rect2(p.x - t * 0.5, p.y - s, t, s * 2.0), corner_color)
 			rs.canvas_item_add_rect(ci, Rect2(p.x - s, p.y - t * 0.5, s * 2.0, t), corner_color)
-		Corner.STAR:
+		Orn.STAR:
 			var pts := PackedVector2Array()
 			var ri := s * 0.765
 			for i in 16:
 				var a := i * PI / 8.0 - PI * 0.5
 				pts.append(p + Vector2(cos(a), sin(a)) * (s if i % 2 == 0 else ri))
 			rs.canvas_item_add_polygon(ci, pts, PackedColorArray([corner_color]))
-		Corner.DIAMOND:
+		Orn.DIAMOND:
 			rs.canvas_item_add_polygon(ci, PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, 0), p + Vector2(0, s), p + Vector2(-s, 0)]),
 				PackedColorArray([corner_color]))
-		Corner.NOTCH:
+		Orn.NOTCH:
 			rs.canvas_item_add_rect(ci, Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), corner_color)

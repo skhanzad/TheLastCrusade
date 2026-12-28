@@ -15,6 +15,8 @@ var atmosphere                ## atmosphere.gd
 var water                     ## render/water.gd
 var vegetation                ## veg/vegetation.gd
 var life                      ## life/life.gd
+var wildlife                  ## life/wildlife.gd (wading birds, ducks, insects)
+var landmarks                 ## life/landmarks.gd (ruins, calvaries, gibbets, battle remains)
 var quality := 2              ## 0 low .. 3 ultra
 var timings := {}
 var bridges: Array = []       ## {c: Vector2, d: Vector2 (along the deck), hl, hw, deck}
@@ -105,6 +107,9 @@ func build(setup: BattleSetup) -> void:
 		add_child(water)
 		water.build(self)
 	timings["water"] = Time.get_ticks_msec() - t0
+	t0 = Time.get_ticks_msec()
+	atmosphere.build_post(self)
+	timings["atmo_post"] = Time.get_ticks_msec() - t0
 
 	_progress("Planting groves", 0.75)
 	await get_tree().process_frame
@@ -120,6 +125,22 @@ func build(setup: BattleSetup) -> void:
 	if life:
 		await life.build()
 	timings["life"] = Time.get_ticks_msec() - t0
+	t0 = Time.get_ticks_msec()
+	var Wild = _opt("res://world/life/wildlife.gd")
+	if Wild:
+		wildlife = Wild.new()
+		wildlife.name = "Wildlife"
+		add_child(wildlife)
+		wildlife.build(self)
+	timings["wildlife"] = Time.get_ticks_msec() - t0
+	t0 = Time.get_ticks_msec()
+	var Marks = _opt("res://world/life/landmarks.gd")
+	if Marks:
+		landmarks = Marks.new()
+		landmarks.name = "Landmarks"
+		add_child(landmarks)
+		landmarks.build(self)
+	timings["landmarks"] = Time.get_ticks_msec() - t0
 
 	_connect_signals()
 	_built = true
@@ -330,6 +351,45 @@ func surface(x: float, z: float) -> StringName:
 	return &"grass" if wet > 120 else &"dry"
 
 
+## Full-resolution ground speed from the control-map speed bytes (gen.speed, 2 m cells,
+## computed on the control worker threads): wading by depth (1 - 0.7 d, min 0.3), mud 0.55,
+## sand 0.85, fields 0.92; roads, causeways, fords and bridges firm. Deep water stays
+## impassable through is_water().
+func bake_ground_speed(n: int, half: float, cell: float) -> PackedByteArray:
+	if gen == null or gen.speed.size() != gen.m * gen.m:
+		return super.bake_ground_speed(n, half, cell)
+	var t0 := Time.get_ticks_usec()
+	var m: int = gen.m
+	var sp: PackedByteArray = gen.speed
+	var idx := PackedInt32Array()
+	idx.resize(n)
+	for c in n:
+		idx[c] = clampi(roundi((-half + (c + 0.5) * cell + gen.half) / gen.CTL), 0, m - 1)
+	var out := PackedByteArray()
+	out.resize(n * n)
+	var slow := 0
+	for cz in n:
+		var r := idx[cz] * m
+		var row := cz * n
+		for cx in n:
+			var v := sp[r + idx[cx]]
+			out[row + cx] = v
+			if v < 240:
+				slow += 1
+	# bridges are firm whatever flows below
+	if not bridges.is_empty():
+		var c0 := clampi(int((_bridge_box.position.x + half) / cell), 0, n - 1)
+		var c1 := clampi(int((_bridge_box.end.x + half) / cell) + 1, 0, n - 1)
+		var r0 := clampi(int((_bridge_box.position.y + half) / cell), 0, n - 1)
+		var r1 := clampi(int((_bridge_box.end.y + half) / cell) + 1, 0, n - 1)
+		for cz in range(r0, r1 + 1):
+			for cx in range(c0, c1 + 1):
+				if out[cz * n + cx] < 255 and _bridge_at(-half + (cx + 0.5) * cell, -half + (cz + 0.5) * cell) >= 0:
+					out[cz * n + cx] = 255
+	print("WORLD ground speed bake %dx%d %.1f ms (%.1f%% slow)" % [n, n, (Time.get_ticks_usec() - t0) / 1000.0, 100.0 * slow / maxf(1.0, n * n)])
+	return out
+
+
 func pick(origin: Vector3, dir: Vector3, max_dist := 6000.0) -> Vector3:
 	if gen == null:
 		return super.pick(origin, dir, max_dist)
@@ -403,6 +463,8 @@ func can_build(center: Vector3, size: Vector2, yaw: float) -> bool:
 	if hi - lo > lim:
 		return false
 	if life and life.blocks(center, size, yaw):
+		return false
+	if landmarks and landmarks.blocks(center, size, yaw):
 		return false
 	return true
 
@@ -554,9 +616,11 @@ func set_quality(q: int) -> void:
 		vegetation.set_quality(quality)
 
 
-## Village houses and wells as nav obstacles (TerrainApi.obstacles).
+## Village houses, wells and landmark ruins as nav obstacles (TerrainApi.obstacles).
 func obstacles() -> Array:
 	var out := []
+	if landmarks:
+		out.append_array(landmarks.obstacles)
 	if life == null:
 		return out
 	for h in life.houses:
@@ -618,6 +682,44 @@ func _process(_delta: float) -> void:
 		_recent_impacts.pop_front()
 	if Game.args.has("wcam") and _built:
 		_dev_camera()
+	if Game.args.has("woff") and _built:
+		_dev_off()
+	if Game.args.has("wgpu") and _built:
+		_dev_gpu()
+
+
+var _gpu_acc := Vector3.ZERO   ## dev --wgpu: summed GPU ms, CPU ms, frames
+
+
+func _dev_gpu() -> void:
+	## Dev: print the viewport's measured GPU/CPU render time once a second (--wgpu).
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	_gpu_acc += Vector3(RenderingServer.viewport_get_measured_render_time_gpu(vp),
+		RenderingServer.viewport_get_measured_render_time_cpu(vp), 1.0)
+	if _gpu_acc.z >= Engine.get_frames_per_second() and _gpu_acc.z > 10.0:
+		var cam := get_viewport().get_camera_3d()
+		var above := cam.global_position.y - height(cam.global_position.x, cam.global_position.z) if cam else 0.0
+		print("WGPU gpu_ms=%.2f cpu_ms=%.2f cam_above=%.0f" % [_gpu_acc.x / _gpu_acc.z, _gpu_acc.y / _gpu_acc.z, above])
+		_gpu_acc = Vector3.ZERO
+
+
+func _dev_off() -> void:
+	## Dev/perf bisecting: --woff grass,grassmid,forbs,pebbles,reeds,landmarks,wildlife,post,water
+	## hides those world layers (applied every frame since vegetation toggles its covers).
+	var off := Game.arg("woff").split(",", false)
+	if vegetation:
+		for c in vegetation.covers.duplicate():
+			if String((c[0] as Node).name).to_lower() in off:
+				(c[0] as Node3D).visible = false
+				vegetation.covers.erase(c)   # vegetation would re-show it by camera height
+				if c[0] == vegetation._reeds:
+					vegetation._reeds = null
+	for pair in [["landmarks", landmarks], ["wildlife", wildlife], ["water", water]]:
+		if pair[0] in off and pair[1]:
+			(pair[1] as Node3D).visible = false
+	if "post" in off and atmosphere and atmosphere._post:
+		atmosphere._post.visible = false
 
 
 func _dev_camera() -> void:
@@ -631,6 +733,26 @@ func _dev_camera() -> void:
 		_dev_cam.fov = 55.0
 		add_child(_dev_cam)
 		var rel := 1.0 if Game.flag("wcamrel") else 0.0
+		if Game.flag("wcamwater"):
+			# dev: move camera and target together so the target is the nearest shallow-water edge
+			var best := Vector2(v[3], v[5])
+			var bd := INF
+			for j in range(-200, 201, 2):
+				for i in range(-200, 201, 2):
+					var q := Vector2(v[3] + i * 2.0, v[5] + j * 2.0)
+					if absf(q.x) > gen.half - 20.0 or absf(q.y) > gen.half - 20.0:
+						continue
+					var k: int = gen.ctl_index(q.x, q.y)
+					if gen.wmask[k] == 1 and gen.wmask[gen.ctl_index(q.x - 6.0, q.y)] == 0:
+						var d := q.distance_squared_to(Vector2(v[3], v[5]))
+						if d < bd:
+							bd = d
+							best = q
+			v[0] += best.x - v[3]
+			v[2] += best.y - v[5]
+			v[3] = best.x
+			v[5] = best.y
+			print("WORLD wcamwater target %s" % best)
 		_dev_cam.global_position = Vector3(v[0], v[1] + rel * height(v[0], v[2]), v[2])
 		_dev_cam.look_at(Vector3(v[3], v[4] + rel * height(v[3], v[5]), v[5]))
 		if Game.flag("wnear") and vegetation:
@@ -647,23 +769,5 @@ func _dev_camera() -> void:
 							best = i
 				if best >= 0:
 					print("WORLD near sp%d at %s (%.0f m)" % [sp, vegetation.it_pos[best], bd])
-	if Game.args.has("wcambattle") and Game.sim:
-		# dev: hover over the fighting (--wcambattle <height>): the closest pair of enemy regiments
-		var hgt := float(Game.arg("wcambattle", "14"))
-		var best := INF
-		var tgt := Vector3.INF
-		var regs: Array = Game.sim.regiments
-		for a in regs:
-			for b in regs:
-				if a.faction < b.faction and a.soldiers.size() > 0 and b.soldiers.size() > 0:
-					var d: float = a.center.distance_to(b.center)
-					if d < best:
-						best = d
-						tgt = (a.center + b.center) * 0.5
-		if tgt != Vector3.INF:
-			tgt.y = height(tgt.x, tgt.z)
-			var want := tgt + Vector3(0, hgt, -hgt * 0.5)
-			_dev_cam.global_position = _dev_cam.global_position.lerp(want, 0.08) if _dev_cam.global_position.distance_to(want) < 60.0 else want
-			_dev_cam.look_at(tgt)
 	if not _dev_cam.current:
 		_dev_cam.current = true

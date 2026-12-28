@@ -56,6 +56,8 @@ var m := 0
 var ctl_a := PackedByteArray()   ## RGBA: road, field, wet, burn
 var ctl_b := PackedByteArray()   ## RGBA: field angle, rock, sand, fertility
 var wmask := PackedByteArray()   ## 0 land, 1 shallow water (wadeable), 2 deep water
+var marsh := PackedByteArray()   ## marsh biome: swamp field 0..255 per control cell (empty elsewhere)
+var speed := PackedByteArray()   ## ground speed * 255 per control cell (TerrainApi.bake_ground_speed)
 # detail tiles
 var tile_a := PackedFloat32Array()   ## TA x TA
 var tile_b := PackedFloat32Array()   ## TB x TB
@@ -90,8 +92,8 @@ var p_rock := 0.5
 
 func setup(p_seed: int, p_biome: StringName, p_size: float) -> void:
 	seed = p_seed
-	biome = p_biome if p_biome in [&"levant", &"desert", &"river", &"coast"] else &"levant"
-	bid = {&"levant": 0, &"desert": 1, &"river": 2, &"coast": 3}[biome]
+	biome = p_biome if p_biome in [&"levant", &"desert", &"river", &"coast", &"marsh"] else &"levant"
+	bid = {&"levant": 0, &"desert": 1, &"river": 2, &"coast": 3, &"marsh": 4}[biome]
 	size = clampf(p_size, 512.0, 4096.0)
 	size = roundf(size / 128.0) * 128.0
 	half = size * 0.5
@@ -101,7 +103,7 @@ func setup(p_seed: int, p_biome: StringName, p_size: float) -> void:
 	coff = int(MARGIN / COARSE)
 	m = int(size / CTL) + 1
 	rng.seed = hash([seed, String(biome), "crusade"])
-	water_level = 0.0 if bid == 3 else -1000.0
+	water_level = 0.0 if bid == 3 or bid == 4 else -1000.0   # sea / standing marsh water
 	threads = clampi(OS.get_processor_count() - 2, 2, 16)
 	_make_noise()
 	match bid:
@@ -114,6 +116,9 @@ func setup(p_seed: int, p_biome: StringName, p_size: float) -> void:
 		3:
 			p_detail = 0.45
 			p_rock = 0.45
+		4:
+			p_detail = 0.22
+			p_rock = 0.08
 		_:
 			p_detail = 0.6
 			p_rock = 0.55
@@ -443,6 +448,10 @@ class Ctx:
 				var vl := 1.0 - smoothstep(0.0, 0.17, absf(nz_valley.get_noise_2d(x, z)))
 				vl = vl * vl * (3.0 - 2.0 * vl)
 				match bid:
+					4:
+						# Hula / Ghab: a flat, low basin with gentle firm rises and a hill rim
+						var hills := smoothstep(0.3, 0.75, mk)
+						return 3.0 + 1.3 * b + 0.8 * hl + hills * (9.0 * hl + 12.0 * r * r)
 					2:
 						var hills := smoothstep(-0.35, 0.35, mk)
 						return 26.0 + 24.0 * b + hills * (28.0 * hl + 24.0 * r * r) + 10.0 * mk - hills * 11.0 * vl
@@ -455,6 +464,31 @@ class Ctx:
 
 	func cliff_noise(x: float, z: float) -> float:
 		return smoothstep(0.25, 0.45, nz_plat.get_noise_2d(x * 0.7, z * 0.7))
+
+	func marsh_noise(x: float, z: float) -> float:
+		## Swamp field 0..1: broad basins broken into a mosaic of shallow pools, mud and reed
+		## islands (~100 m), threaded by winding open-water leads and smaller creeks; off the
+		## hills and away from the map edge.
+		var basin := smoothstep(-0.2, 0.22, nz_plat.get_noise_2d(x * 0.8 + 311.0, z * 0.8 - 157.0))
+		var pools := smoothstep(-0.25, 0.3, nz_hill.get_noise_2d(x * 3.1 + 91.0, z * 3.1 - 47.0))
+		var lead := 1.0 - smoothstep(0.0, 0.06, absf(nz_valley.get_noise_2d(x, z)))
+		var creek := 1.0 - smoothstep(0.0, 0.045, absf(nz_valley.get_noise_2d(x * 2.3 - 500.0, z * 2.3 + 220.0)))
+		var hills := smoothstep(0.25, 0.6, nz_mask.get_noise_2d(x, z))
+		var f := basin * (0.22 + 0.78 * pools)
+		f = maxf(f, maxf(lead * 0.95, creek * 0.8 * smoothstep(0.0, 0.5, basin + 0.25)))
+		var edge := 1.0 - smoothstep(half - 170.0, half - 50.0, maxf(absf(x), absf(z)))
+		return clampf(f * (1.0 - hills) * edge, 0.0, 1.0)
+
+	func marsh_at(x: float, z: float) -> float:
+		## Bilinear sample of the 8 m swamp field (cliff8 holds it on marsh maps).
+		var fx := clampf((x - c0) / 8.0, 0.0, rn - 1.001)
+		var fz := clampf((z - c0) / 8.0, 0.0, rn - 1.001)
+		var i := int(fx)
+		var j := int(fz)
+		var tx_ := fx - i
+		var tz_ := fz - j
+		var q := j * rn + i
+		return lerpf(lerpf(cliff8[q], cliff8[q + 1], tx_), lerpf(cliff8[q + rn], cliff8[q + rn + 1], tx_), tz_)
 
 	func coast_shape(land: float, cd: float, cliff: float) -> float:
 		if cd < 0.0:
@@ -563,7 +597,7 @@ class RawWorker:
 	func run() -> void:
 		var cnt := (j1 - j0) * rn
 		out.resize(cnt)
-		out_cliff.resize(cnt if bid == 3 else 0)
+		out_cliff.resize(cnt if bid == 3 or bid == 4 else 0)
 		var k := 0
 		for j in range(j0, j1):
 			var z := c0 + j * 8.0
@@ -572,6 +606,8 @@ class RawWorker:
 				out[k] = raw_height(x, z)
 				if bid == 3:
 					out_cliff[k] = cliff_noise(x, z)
+				elif bid == 4:
+					out_cliff[k] = marsh_noise(x, z)
 				k += 1
 
 
@@ -788,6 +824,19 @@ class FineWorker:
 				var da := tile_a[taj + (i & 255)]
 				var db := tile_b[tbj + (i % 197)]
 				hgt += (da + db * 0.35) * amp
+				if bid == 4:
+					# swamp: shallow pools (0.2-0.9 m) between sedge hummocks, below the water level
+					var mfx := clampf((x - c0) * 0.125, 0.0, rn - 1.001)
+					var mfz := clampf((z - c0) * 0.125, 0.0, rn - 1.001)
+					var mi_ := int(mfx)
+					var mj_ := int(mfz)
+					var mq := mj_ * rn + mi_
+					mfx -= mi_
+					mfz -= mj_
+					var mf := lerpf(lerpf(cliff8[mq], cliff8[mq + 1], mfx), lerpf(cliff8[mq + rn], cliff8[mq + rn + 1], mfx), mfz)
+					if mf > 0.02:
+						var dep := clampf(mf * 0.95 - 0.28 + (da * 0.6 + db * 0.4) * 0.42, -0.45, 1.0)
+						hgt = lerpf(hgt, water_level - dep, smoothstep(0.02, 0.3, mf))
 				# road: graded, slightly sunken, with ruts
 				if c_road[c] < 24.0:
 					var rdist := lerpf(lerpf(c_road[c], c_road[c + 1], txf), lerpf(c_road[c + cn], c_road[c + cn + 1], txf), tzf)
@@ -847,17 +896,23 @@ class CtlWorker:
 	var a := PackedByteArray()
 	var b := PackedByteArray()
 	var wm := PackedByteArray()
+	var mk := PackedByteArray()
+	var sp := PackedByteArray()
 
 	func run() -> void:
 		var rows := b1 - b0
 		a.resize(rows * m * 4)
 		b.resize(rows * m * 4)
 		wm.resize(rows * m)
+		mk.resize(rows * m if bid == 4 else 0)
+		sp.resize(rows * m)
 		var base_wet := 0.25
 		if bid == 1:
 			base_wet = 0.02
 		elif bid == 2:
 			base_wet = 0.3
+		elif bid == 4:
+			base_wet = 0.4
 		var k := 0
 		for bj in range(b0, b1):
 			var j := bj * 2
@@ -886,6 +941,7 @@ class CtlWorker:
 				var kind := c_rk[c]
 				var wet := 0.0
 				var wmv := 0
+				var ford := false
 				if kind == 1 or kind == 2:
 					var dr := c_rd[c]
 					var rwh := c_rw[c]
@@ -903,6 +959,7 @@ class CtlWorker:
 							var lz := -ox * fdz + oz * fdx
 							if absf(lx) < fp[fq + 4] * 0.5 + 2.0 and absf(lz) < fp[fq + 5] * 0.5 + 0.5:
 								wmv = 1
+								ford = true
 				elif kind == 3:
 					wet = 0.35 * (1.0 - smoothstep(c_rw[c], c_rw[c] + 25.0, c_rd[c]))
 				var cd := c_coast[c]
@@ -910,6 +967,24 @@ class CtlWorker:
 					if hc < water_level - 0.02:
 						wmv = 2 if water_level - hc > 0.85 else 1
 					wet = maxf(wet, 1.0 - smoothstep(-2.0, 14.0, cd))
+				var mf := 0.0
+				if bid == 4:
+					var mfx := clampf((x - c0) * 0.125, 0.0, rn - 1.001)
+					var mfz := clampf((z - c0) * 0.125, 0.0, rn - 1.001)
+					var mi_ := int(mfx)
+					var mj_ := int(mfz)
+					var mq := mj_ * rn + mi_
+					mfx -= mi_
+					mfz -= mj_
+					mf = lerpf(lerpf(cliff8[mq], cliff8[mq + 1], mfx), lerpf(cliff8[mq + rn], cliff8[mq + rn + 1], mfx), mfz)
+					if hc < water_level - 0.02 and road_m < 0.5:
+						wmv = 2 if water_level - hc > 0.95 else 1
+					# standing water, then a fringe of saturated mud and wet meadow on the ground
+					# just above the water line (hummocks and islands drier); causeways stay firm
+					var fringe := (1.0 - smoothstep(0.05, 0.9, hc - water_level)) * smoothstep(0.04, 0.22, mf)
+					wet = maxf(wet, maxf(clampf(mf * 1.6 - 0.1, 0.0, 1.0), fringe) * (1.0 - road_m))
+					if wmv > 0:
+						wet = maxf(wet, 0.96)
 				var valley := clampf((c_blur[c] - hc) * 0.08, 0.0, 1.0)
 				var ridge := clampf((hc - c_blur[c]) * 0.06, 0.0, 1.0)
 				wet = clampf(maxf(wet, base_wet + valley * 0.45), 0.0, 1.0)
@@ -939,6 +1014,23 @@ class CtlWorker:
 				b[k * 4 + 2] = int(clampf(sand, 0.0, 1.0) * 255.0)
 				b[k * 4 + 3] = int(fert * 255.0)
 				wm[k] = wmv
+				if bid == 4:
+					mk[k] = int(mf * 255.0)
+				# ground speed (TerrainApi.ground_speed): wading by depth, mud, sand; firm roads/fords
+				var spd := 1.0
+				if wmv != 0:
+					if not ford:
+						var surf := water_level if water_level > -500.0 else -INF
+						if kind == 1 or kind == 2:
+							surf = maxf(surf, c_rs[c])
+						spd = clampf(1.0 - (surf - hc) * 0.7, 0.3, 1.0) if wmv == 1 else 0.3
+				elif road_m > 0.5:
+					spd = 1.0
+				elif wet > 0.882 and bid != 1:
+					spd = 0.55
+				elif sand > 0.5:
+					spd = 0.85
+				sp[k] = int(spd * 255.0)
 				k += 1
 
 
@@ -1249,6 +1341,8 @@ func collect_raw(ws: Array) -> void:
 	for w: RawWorker in ws:
 		raw8.append_array(w.out)
 		cliff8.append_array(w.out_cliff)
+	if bid == 4:
+		_marsh_firm_ground()
 	_bind(ctx, false)
 
 
@@ -1366,10 +1460,14 @@ func collect_ctl(ws: Array) -> void:
 	ctl_a = PackedByteArray()
 	ctl_b = PackedByteArray()
 	wmask = PackedByteArray()
+	marsh = PackedByteArray()
+	speed = PackedByteArray()
 	for w: CtlWorker in ws:
 		ctl_a.append_array(w.a)
 		ctl_b.append_array(w.b)
 		wmask.append_array(w.wm)
+		marsh.append_array(w.mk)
+		speed.append_array(w.sp)
 
 
 # =============================================================================
@@ -1699,6 +1797,8 @@ func paint_field(center: Vector2, sz: Vector2, yaw: float, strength := 1.0) -> v
 			var nv := int(t * 255.0)
 			if nv > ctl_a[k * 4 + 1]:
 				ctl_a[k * 4 + 1] = nv
+				if t > 0.5 and not speed.is_empty():
+					speed[k] = mini(speed[k], 234)
 				ctl_a[k * 4] = int(ctl_a[k * 4] * (1.0 - t))
 				ctl_b[k * 4] = ang
 				ctl_b[k * 4 + 1] = int(ctl_b[k * 4 + 1] * (1.0 - t))
@@ -1730,3 +1830,47 @@ func ctl_index(x: float, z: float) -> int:
 	var a := clampi(roundi((x + half) / CTL), 0, m - 1)
 	var b := clampi(roundi((z + half) / CTL), 0, m - 1)
 	return b * m + a
+
+
+# =============================================================================
+# marsh biome helpers
+# =============================================================================
+func _marsh_firm_ground() -> void:
+	## Keep the start areas, villages and the resource sites (vegetation.gd KIT / EXPANSIONS
+	## and the contested middle) on firm, buildable ground: the swamp goes between and
+	## around them. Works on the 8 m swamp field (cliff8) before any height is shaped.
+	var Veg = load("res://world/veg/vegetation.gd")
+	var firm: Array = []   ## [Vector2 centre, radius]
+	var a: Vector3 = slots[0].pos
+	var b: Vector3 = slots[1].pos
+	var to_b := Vector2(b.x - a.x, b.z - a.z).normalized()
+	for s in slots:
+		firm.append([Vector2(s.pos.x, s.pos.z), 250.0])
+	for v in villages:
+		firm.append([v.pos, float(v.r) + 55.0])
+	var sc := clampf(size / 1536.0, 0.62, 1.3)
+	for tbl in [[Veg.KIT, 1.0], [Veg.EXPANSIONS, sc]]:
+		for e in tbl[0]:
+			for side in 2:
+				var base: Vector3 = slots[side].pos
+				var dir := to_b if side == 0 else -to_b
+				firm.append([Vector2(base.x, base.z) + dir.rotated(float(e[1])) * float(e[2]) * float(tbl[1]), float(e[5]) + 30.0])
+	# the contested middle ground (vegetation._contested): firm patches either side of the centre
+	var perp := Vector2(-to_b.y, to_b.x)
+	for off in [perp * 150.0 + to_b * 30.0, perp * -240.0 + to_b * 60.0, perp * 320.0 - to_b * 40.0, perp * 70.0 * sc,
+			perp * -150.0 * sc - to_b * 60.0 * sc, (perp * 380.0 + to_b * 100.0) * sc, (perp * -360.0 + to_b * 120.0) * sc]:
+		for side in [1.0, -1.0]:
+			firm.append([off * side, 55.0])
+	for f in firm:
+		var c: Vector2 = f[0]
+		var r: float = f[1]
+		var i0 := maxi(0, int((c.x - r - 60.0 - c0) / 8.0))
+		var i1 := mini(rn - 1, int((c.x + r + 60.0 - c0) / 8.0) + 1)
+		var j0 := maxi(0, int((c.y - r - 60.0 - c0) / 8.0))
+		var j1 := mini(rn - 1, int((c.y + r + 60.0 - c0) / 8.0) + 1)
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1):
+				var d := Vector2(c0 + i * 8.0, c0 + j * 8.0).distance_to(c)
+				if d < r + 60.0:
+					var k := j * rn + i
+					cliff8[k] *= smoothstep(r, r + 60.0, d)

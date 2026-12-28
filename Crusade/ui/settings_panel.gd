@@ -54,6 +54,10 @@ func _build() -> void:
 	add_child(v)
 
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	var mk := Style.mark()
+	if mk:
+		head.add_child(Style.icon_rect(mk, 40))
 	head.add_child(Style.title("Settings", 38))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -111,6 +115,8 @@ func _build() -> void:
 
 
 func _ornament() -> Control:
+	if Style.culture != &"":
+		return Style.divider()
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -148,7 +154,7 @@ func _page() -> VBoxContainer:
 
 
 func _section(p: VBoxContainer, text: String) -> void:
-	var l := Style.label(text.to_upper(), 16, Style.GOLD, &"title_bold")
+	var l := Style.label(text.to_upper(), 16, Style.GOLD, &"roman_bold")
 	p.add_child(l)
 
 
@@ -205,7 +211,7 @@ func _slider(v: float, lo: float, hi: float, step: float, fmt: Callable, cb: Cal
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.custom_minimum_size = Vector2(0, 26)
-	var l := Style.label(fmt.call(v), 19, Style.GOLD_BRIGHT, &"title_bold")
+	var l := Style.label(fmt.call(v), 19, Style.GOLD_BRIGHT, &"roman_bold")
 	l.custom_minimum_size = Vector2(80, 0)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	s.value_changed.connect(func(x: float) -> void:
@@ -297,7 +303,7 @@ func _key_grid(rows: Array) -> GridContainer:
 	g.add_theme_constant_override("v_separation", 7)
 	for r: Array in rows:
 		var cap := PanelContainer.new()
-		var sb := Style.flat(Color(0.22, 0.16, 0.10, 0.95), Color(Style.GOLD_DIM, 1.0), 1, 4)
+		var sb := Style.flat(Color(0.22, 0.16, 0.10, 0.95) if Style.culture == &"" else Color(Style.PANEL.lightened(0.10), 0.95), Color(Style.GOLD_DIM, 1.0), 1, 4)
 		sb.border_width_bottom = 3
 		sb.content_margin_left = 10
 		sb.content_margin_right = 10
@@ -305,7 +311,7 @@ func _key_grid(rows: Array) -> GridContainer:
 		sb.content_margin_bottom = 2
 		cap.add_theme_stylebox_override("panel", sb)
 		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
-		cap.add_child(Style.label(r[0], 16, Style.GOLD_BRIGHT, &"title_bold"))
+		cap.add_child(Style.label(r[0], 16, Style.GOLD_BRIGHT, &"roman_bold"))
 		var holder := HBoxContainer.new()
 		holder.custom_minimum_size = Vector2(300, 0)
 		holder.alignment = BoxContainer.ALIGNMENT_END

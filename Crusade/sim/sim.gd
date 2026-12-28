@@ -1844,6 +1844,11 @@ func _steer(s: Unit, i: int, now: float) -> int:
 			if vn < 0.0:
 				vx -= nx * vn * 1.1
 				vz -= nz * vn * 1.1
+	# ground: mud, marsh and wading slow men down; horses bog down harder in mud
+	var gk := grid.gspd[clampi(int((p.z + _half) * 0.25), 0, grid.gn - 1) * grid.gn + clampi(int((p.x + _half) * 0.25), 0, grid.gn - 1)]
+	if gk < 250:
+		var g := gk * 0.0039216
+		spd_cap *= g * (0.55 + 0.45 * g) if s.mount != &"" else g
 	# cap speed
 	var v2 := vx * vx + vz * vz
 	if v2 > spd_cap * spd_cap:

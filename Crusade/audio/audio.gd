@@ -963,7 +963,7 @@ func _update_beds(delta: float) -> void:
 
 func _start_ambience(biome: StringName) -> void:
 	var wind_idx := 1 if biome == &"desert" else 0
-	var bird_idx := 2 if biome == &"desert" else (1 if biome in [&"river", &"coast"] else 0)
+	var bird_idx := 2 if biome == &"desert" else (1 if biome in [&"river", &"coast", &"marsh"] else 0)
 	_bed("wind", &"ambient_wind", wind_idx, -8.0)
 	_bed("wind_hi", &"ambient_wind", 2, -6.0)
 	_bed("birds", &"ambient_birds", bird_idx, -6.0)

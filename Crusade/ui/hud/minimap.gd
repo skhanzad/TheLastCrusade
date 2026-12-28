@@ -44,7 +44,8 @@ func _ready() -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
-	_frame_tex = _make_frame()
+	var ring := Style.ui_tex("minimap_" + String(Style.culture)) if Style.culture != &"" else null
+	_frame_tex = ring if ring else _make_frame()
 	tooltip_text = ""
 
 
@@ -240,14 +241,14 @@ func _make_frame() -> Texture2D:
 
 func _draw() -> void:
 	# backdrop disc (outside-the-map parchment) and the rotated map diamond
-	draw_circle(_center, RADIUS + 1.0, Color(0.20, 0.16, 0.11))
+	draw_circle(_center, RADIUS + 1.0, Color(0.20, 0.16, 0.11) if Style.culture == &"" else Style.PANEL.lerp(Color(0.20, 0.16, 0.11), 0.4))
 	if _tex:
 		draw_set_transform(_center, _rot, Vector2(_scale, _scale))
 		draw_texture_rect(_tex, Rect2(-_half, -_half, _half * 2.0, _half * 2.0), false)
 		draw_rect(Rect2(-_half, -_half, _half * 2.0, _half * 2.0), Color(0.1, 0.07, 0.04, 0.9), false, 2.0 / _scale)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not Game.running and Game.winner < 0:
-		draw_texture(_frame_tex, Vector2.ZERO)
+		draw_texture_rect(_frame_tex, Rect2(Vector2.ZERO, Vector2(SIZE, SIZE)), false)
 		return
 	var me := Game.player_id()
 	var sel_col := Style.GOLD_BRIGHT
@@ -299,7 +300,7 @@ func _draw() -> void:
 			if s in hud.cmd.selected_workers:
 				col = sel_col
 			draw_rect(Rect2(m - Vector2(1, 1), Vector2(2, 2)), col)
-	draw_texture(_frame_tex, Vector2.ZERO)
+	draw_texture_rect(_frame_tex, Rect2(Vector2.ZERO, Vector2(SIZE, SIZE)), false)
 
 
 func _quad(p: Vector3, yaw: float, ext: Vector2) -> PackedVector2Array:

@@ -96,7 +96,7 @@ func terrain_at(p: Vector2) -> StringName:
 	return &"plain" if is_land(p) else &"sea"
 
 
-## Battle biome for an encounter at p: &"levant" &"desert" &"river" &"coast".
+## Battle biome for an encounter at p: &"levant" &"desert" &"river" &"coast" &"marsh".
 func biome_at(p: Vector2) -> StringName:
 	var g := map_to_geo(p)
 	if g.x < 31.3:

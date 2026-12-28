@@ -209,6 +209,10 @@ func _advance_anchor(r: Troop, dt: float) -> void:
 		spd *= 0.55
 	if r.avg_err > 7.0:
 		spd *= 0.2
+	var g: float = sim.grid.ground(r.anchor.x, r.anchor.z)
+	if g < 0.98:
+		spd *= g * (0.55 + 0.45 * g) if cav else g
+	r.user["sim.ground"] = g
 	var stp := spd * dt
 	if stp >= d:
 		r.anchor = Vector3(wp.x, r.anchor.y, wp.z)
@@ -361,6 +365,11 @@ func _update_live(r: Troop, dt: float) -> void:
 		df = 0.006 if r.is_cav else 0.009
 	elif moving:
 		df = 0.0025 if r.quick else 0.0008
+	if moving:
+		# slogging through mud or water tires men (and horses) quickly
+		var g: float = r.user.get("sim.ground", 1.0)
+		if g < 0.8:   # mud and wading only; sand (0.85) just slows the march
+			df += (1.0 - g) * (0.012 if r.is_cav else 0.008)
 	r.fatigue = clampf(r.fatigue + df * dt, 0.0, 1.0)
 	# decay morale inputs
 	r.recent_loss *= exp(-dt / 12.0)

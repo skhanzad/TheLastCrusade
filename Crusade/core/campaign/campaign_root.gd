@@ -29,8 +29,12 @@ func _ready() -> void:
 	add_child(sim)
 	Game.csim = sim
 	var st := Game.campaign
-	if st == null and Game.args.has("campaign-load"):
-		st = sim.load_state(Game.arg("campaign-load"))
+	var lp: String = Game.campaign_load
+	if lp == "" and Game.args.has("campaign-load"):
+		lp = String(Game.arg("campaign-load"))
+	Game.campaign_load = ""
+	if st == null and lp != "":
+		st = sim.load_state(lp)
 	if st == null:
 		var opts := Game.campaign_options.duplicate()
 		if opts.is_empty():
@@ -90,11 +94,20 @@ func _run_headless(days: float) -> void:
 	var st := Game.campaign
 	var end := st.day + days
 	var wall := Time.get_ticks_msec()
+	var waited := 0
 	while st.day < end:
 		if st.user.get("battle_pending", false):
 			return     # an encounter became a battle: the scene is changing
 		if not st.encounter.is_empty():
+			# give a deferred auto-answer (--campaign-battle) a few frames before giving up
+			if Game.args.has("campaign-battle") and waited < 6:
+				waited += 1
+				await get_tree().process_frame
+				if not is_inside_tree() or Game.campaign != st:
+					return
+				continue
 			break      # unanswered encounter (no --campaign-battle)
+		waited = 0
 		Game.csim.tick(1.0 / 24.0)
 		if Time.get_ticks_msec() - wall > 120000:
 			break

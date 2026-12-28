@@ -373,6 +373,9 @@ func _move(e: SiegeEngine, dt: float) -> void:
 		spd = d.get("run", spd) * (0.35 + 0.65 * cf)
 	if absf(dy) > 0.4:
 		spd *= 0.25
+	var g: float = sim.grid.ground(e.pos.x, e.pos.z)
+	if g < 0.98:
+		spd *= g * g   # wheeled engines sink in mud and marsh
 	if last:
 		spd = minf(spd, dist)
 	var fw := Vector3(sin(e.yaw), 0, cos(e.yaw))

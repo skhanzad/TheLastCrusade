@@ -14,6 +14,8 @@ var solid := PackedInt32Array()     ## refcount of blockers per cell (terrain + 
 var gate := PackedInt32Array()      ## faction id whose gate covers the cell, -1 none
 var terrain_block := PackedByteArray()
 var weight := PackedFloat32Array()
+var ground := PackedByteArray()     ## ground speed * 255 per cell (TerrainApi.bake_ground_speed)
+const BOG := 170                    ## ground below this (g < 0.67: mud, marsh, wading) = bog
 var _bt: TerrainApi                 ## terrain being baked (worker threads read it)
 var _row_slope: Array = []
 var _row_block: Array = []
@@ -52,6 +54,10 @@ func bake_from_terrain(t: TerrainApi) -> void:
 	var task := WorkerThreadPool.add_group_task(_bake_row, n, -1, true, "nav bake")
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	_bt = null
+	ground = t.bake_ground_speed(n, half, cell)
+	if ground.size() != n * n:
+		ground.resize(n * n)
+		ground.fill(255)
 	for cz in n:
 		var sls: PackedFloat32Array = _row_slope[cz]
 		var bls: PackedByteArray = _row_block[cz]
@@ -60,7 +66,7 @@ func bake_from_terrain(t: TerrainApi) -> void:
 			if bls[cx] != 0:
 				terrain_block[i] = 1
 				solid[i] += 1
-			weight[i] = 1.0 + 4.0 * clampf(sls[cx] - 0.15, 0.0, 1.0)
+			weight[i] = 1.0 + 4.0 * clampf(sls[cx] - 0.15, 0.0, 1.0) + 3.0 * (1.0 - ground[i] * 0.0039216)
 	_row_slope.clear()
 	_row_block.clear()
 	# static map obstacles (village houses, wells): no padding so village lanes stay open
@@ -209,13 +215,19 @@ func find_path(from: Vector3, to: Vector3, faction := -1) -> PackedVector3Array:
 
 func _los(g: AStarGrid2D, a: Vector2i, b: Vector2i) -> bool:
 	## Supercover-ish DDA between cell centres.
+	## Bogs (mud, marsh, wading) also break the line unless an end is in one, so smoothing
+	## keeps the detour A* found around a swamp.
 	var d := b - a
 	var steps := maxi(absi(d.x), absi(d.y)) * 2
 	if steps == 0:
 		return true
+	var gz := ground.size() == n * n
+	var bog_ok := not gz or ground[a.y * n + a.x] < BOG or ground[b.y * n + b.x] < BOG
 	for s in range(steps + 1):
 		var t := float(s) / steps
 		var q := Vector2i(roundi(a.x + d.x * t), roundi(a.y + d.y * t))
 		if g.is_point_solid(q):
+			return false
+		if not bog_ok and ground[q.y * n + q.x] < BOG:
 			return false
 	return true

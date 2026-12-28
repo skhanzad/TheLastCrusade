@@ -41,6 +41,8 @@ var _cursor := Input.CURSOR_ARROW
 
 func _ready() -> void:
 	layer = 10
+	# the HUD wears the player's culture (Latin Gothic / Islamic); the theme follows Style.culture
+	Style.use_culture(Style.player_culture())
 	portraits = Portraits.new()
 	portraits.name = "Portraits"
 	add_child(portraits)
@@ -86,11 +88,12 @@ func _ready() -> void:
 	_toast_bg = PanelContainer.new()
 	_toast_bg.theme_type_variation = &"BarPanel"
 	var tb := Style.bar_box()
-	tb.corner_radius_top_left = 6
-	tb.corner_radius_top_right = 6
-	tb.border_width_top = 2
-	tb.content_margin_left = 26
-	tb.content_margin_right = 26
+	if tb is StyleBoxFlat:
+		(tb as StyleBoxFlat).corner_radius_top_left = 6
+		(tb as StyleBoxFlat).corner_radius_top_right = 6
+		(tb as StyleBoxFlat).border_width_top = 2
+	tb.content_margin_left = 30
+	tb.content_margin_right = 30
 	_toast_bg.add_theme_stylebox_override("panel", tb)
 	_toast_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast = Style.label("", 22, Style.GOLD_BRIGHT, &"title")
@@ -129,6 +132,10 @@ func _make_paused() -> Control:
 	var c := VBoxContainer.new()
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	var fl := Style.flavour_label("pause", 30)
+	if fl is Label:
+		(fl as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c.add_child(fl)
 	var t := Style.title("PAUSED", 46)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	c.add_child(t)
@@ -154,7 +161,7 @@ func _layout() -> void:
 	cards.set_width(right - left)
 	log_box.position = Vector2(sz.x - log_box.size.x - 14, 96)
 	_toast_bg.position = Vector2((sz.x - _toast_bg.size.x) * 0.5, 118)
-	_paused.size = Vector2(sz.x, 140)
+	_paused.size = Vector2(sz.x, 180)
 	_paused.position = Vector2(0, sz.y * 0.26)
 	_hint.size = Vector2(right - left, 26)
 	_hint.position = Vector2(left, sz.y - 190 - 56)

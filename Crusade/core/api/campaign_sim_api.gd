@@ -52,7 +52,12 @@ func new_campaign(opts: Dictionary) -> CampaignState:
 		st.walls = 2 if st.kind == &"city" else (1 if st.kind == &"castle" else 0)
 		st.stock = {&"food": 300.0, &"wood": 200.0, &"stone": 100.0, &"gold": 100.0}
 		s.settlements.append(st)
-	var pl := _lord(s, opts.get("player_name", "Sir Hugh"), int(opts.get("faction_id", 0)))
+	var fk := StringName(opts.get("faction", &"jerusalem"))
+	var fid := int(opts.get("faction_id", 1 if fk in [&"ayyubids", &"sultanate"] else 0))
+	var pname := String(opts.get("player_name", ""))
+	if pname == "":
+		pname = "Sir Hugh" if fid == 0 else "Emir Yusuf"
+	var pl := _lord(s, pname, fid)
 	pl.is_player = true
 	pl.gold = 1000.0
 	s.player_lord = pl.id

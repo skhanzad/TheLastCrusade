@@ -166,11 +166,14 @@ func _make_flag() -> Node3D:
 	qm.size = Vector2(1.8, 1.1)
 	cloth.mesh = qm
 	cloth.position = Vector3(0.92, 4.35, 0)
+	# the player's colours: Frankish red, or the yellow banner of the Ayyubids
+	var pf := Game.player()
+	var ayyubid := pf != null and pf.culture == &"sultanate"
 	var clm := StandardMaterial3D.new()
-	clm.albedo_color = Color(0.7, 0.1, 0.1)
+	clm.albedo_color = Color(0.86, 0.62, 0.12) if ayyubid else Color(0.7, 0.1, 0.1)
 	clm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	clm.emission_enabled = true
-	clm.emission = Color(0.25, 0.03, 0.03)
+	clm.emission = Color(0.28, 0.18, 0.02) if ayyubid else Color(0.25, 0.03, 0.03)
 	cloth.material_override = clm
 	cloth.name = "Cloth"
 	root.add_child(cloth)
@@ -357,8 +360,7 @@ func set_building(sel: Building, hover: Building, color: Color) -> void:
 	if sel and sel.alive and sel.has_rally and sel.faction == Game.player_id():
 		_rally.visible = true
 		_rally.global_position = sel.rally
-		var cloth := _rally.get_node("Cloth") as MeshInstance3D
-		(cloth.material_override as StandardMaterial3D).albedo_color = color
+		# the cloth keeps the player's banner colours (set in _make_flag)
 	else:
 		_rally.visible = false
 

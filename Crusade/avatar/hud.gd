@@ -4,10 +4,14 @@ extends CanvasLayer
 ## vignette, hit marker and the death prompt. All drawn in one Control (_draw).
 
 const Weapons = preload("res://avatar/weapons.gd")
+const Style = preload("res://ui/style.gd")
+const OrnateBox = preload("res://ui/ornate_box.gd")
 
-const GOLD := Color(0.86, 0.74, 0.48)
-const GOLD_DIM := Color(0.86, 0.74, 0.48, 0.72)
-const INK := Color(0.05, 0.04, 0.035, 0.62)
+## Palette, set in _ready from the player's side (gold leaf and vermilion / brass and turquoise).
+var GOLD := Color(0.86, 0.74, 0.48)
+var GOLD_DIM := Color(0.86, 0.74, 0.48, 0.72)
+var INK := Color(0.05, 0.04, 0.035, 0.62)
+var ACCENT := Color(0.66, 0.12, 0.08)
 const BLOOD := Color(0.72, 0.06, 0.05)
 const STAM := Color(0.85, 0.7, 0.3)
 const FRIEND := Color(0.55, 0.75, 1.0)
@@ -17,9 +21,12 @@ var av: Node
 var canvas: Control
 var vignette: TextureRect
 var font: Font
+var font_caps: Font
+var font_title: Font
+var _culture: StringName = &""
 var _compass_cache: Array = []
 var _compass_t := 0.0
-var _panel: StyleBoxFlat
+var _panel: StyleBox
 
 
 func _ready() -> void:
@@ -30,15 +37,31 @@ func _ready() -> void:
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.draw.connect(_draw_all)
 	add_child(canvas)
-	font = ThemeDB.fallback_font
-	# soft dark backing so gold text stays readable over bright sand and sky
-	_panel = StyleBoxFlat.new()
-	_panel.bg_color = Color(0.03, 0.025, 0.02, 0.46)
-	_panel.set_corner_radius_all(6)
-	_panel.border_color = Color(0.86, 0.74, 0.48, 0.22)
-	_panel.set_border_width_all(1)
-	_panel.shadow_color = Color(0, 0, 0, 0.18)
-	_panel.shadow_size = 6
+	_culture = Style.player_culture()
+	var pal := Style.pal(_culture)
+	GOLD = pal.gold
+	GOLD_DIM = Color(pal.gold, 0.72)
+	INK = Color(pal.ink, 0.62)
+	ACCENT = pal.accent
+	font = Style.font_for(&"body_bold", _culture)
+	font_caps = Style.font_for(&"roman_bold", _culture)
+	font_title = Style.font_for(&"title_bold", _culture)
+	# soft dark backing so gold text stays readable over bright sand and sky: a thin gilt
+	# rule with cross / star corner points (no texture, the action view stays clear)
+	var b := OrnateBox.new()
+	b.bg = Color(pal.ink, 0.55)
+	b.border = Color(pal.gold, 0.34)
+	b.border_width = 1.0
+	b.inner = Color(pal.gold, 0.13)
+	b.inner_inset = 3.0
+	if _culture != &"":
+		b.corner = OrnateBox.Orn.CROSS if _culture == &"crusader" else OrnateBox.Orn.STAR
+		b.corner_color = Color(pal.gold, 0.75)
+		b.corner_size = 3.0
+		b.corner_inset = 3.0
+	b.shadow = Color(0, 0, 0, 0.18)
+	b.shadow_size = 5.0
+	_panel = b
 	# radial blood vignette (hit flash + low health pulse), drawn under the HUD
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.55, 0.82, 1.0])
@@ -88,9 +111,10 @@ func _rebuild_compass() -> void:
 			"own": r == me.regiment, "routing": r.routing})
 
 
-func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	canvas.draw_string_outline(font, pos, s, align, width, size, 4, Color(0, 0, 0, 0.85 * col.a))
-	canvas.draw_string(font, pos, s, align, width, size, col)
+func _text(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, f: Font = null) -> void:
+	var ff := f if f else font
+	canvas.draw_string_outline(ff, pos, s, align, width, size, 4, Color(0, 0, 0, 0.85 * col.a))
+	canvas.draw_string(ff, pos, s, align, width, size, col)
 
 
 func _box(r: Rect2) -> void:
@@ -141,7 +165,7 @@ func _draw_status(vs: Vector2, s: Soldier) -> void:
 	var title := "%s" % d.get("name", String(s.type))
 	if s.is_leader:
 		title += "  (banner)"
-	_text(Vector2(x, y - 22), title, 19, GOLD)
+	_text(Vector2(x, y - 22), title, 19, GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_caps)
 	var sub := "%s  |  %s" % [String(s.model), av.weapon_label()]
 	_text(Vector2(x, y - 2), sub, 13, GOLD_DIM)
 	var frac := s.hp / maxf(1.0, s.max_hp)
@@ -182,7 +206,7 @@ func _draw_orders(vs: Vector2, s: Soldier) -> void:
 	var y := vs.y * 0.42
 	var r := s.regiment
 	_box(Rect2(x - 14, y - 24, 250, 146))
-	_text(Vector2(x, y), "%s  %d / %d" % [r.name, r.alive_count(), r.initial_size], 15, GOLD)
+	_text(Vector2(x, y), "%s  %d / %d" % [r.name, r.alive_count(), r.initial_size], 15, GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_caps)
 	var items := [["1", "Follow me"], ["2", "Hold here"], ["3", "Charge"], ["4", "Form line"]]
 	for i in items.size():
 		var it: Array = items[i]
@@ -200,7 +224,13 @@ func _draw_compass(vs: Vector2) -> void:
 	var cx := vs.x * 0.5
 	var y := 34.0
 	canvas.draw_rect(Rect2(cx - w * 0.5, y - 14, w, 28), INK)
+	# gilt rules top and bottom, a coloured hairline (vermilion / turquoise), lozenge end caps
+	canvas.draw_line(Vector2(cx - w * 0.5, y - 14), Vector2(cx + w * 0.5, y - 14), Color(GOLD, 0.45), 1.0)
 	canvas.draw_line(Vector2(cx - w * 0.5, y + 14), Vector2(cx + w * 0.5, y + 14), GOLD_DIM, 1.0)
+	canvas.draw_line(Vector2(cx - w * 0.5, y + 16), Vector2(cx + w * 0.5, y + 16), Color(ACCENT, 0.7), 1.0)
+	for sx in [-1.0, 1.0]:
+		var e := Vector2(cx + sx * (w * 0.5 + 7.0), y)
+		canvas.draw_colored_polygon(PackedVector2Array([e + Vector2(0, -6), e + Vector2(5, 0), e + Vector2(0, 6), e + Vector2(-5, 0)]), GOLD)
 	var yaw: float = av.cam.yaw
 	var fov := deg_to_rad(150.0)
 	var px_per := w / fov
@@ -218,7 +248,7 @@ func _draw_compass(vs: Vector2) -> void:
 		if absf(da) > fov * 0.5:
 			continue
 		var x := cx - da * px_per
-		_text(Vector2(x - 6, y + 5), m, 15, GOLD)
+		_text(Vector2(x - 6, y + 5), m, 15, GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_caps)
 	var me: Soldier = av.soldier
 	for e: Dictionary in _compass_cache:
 		var p: Vector3 = e.pos
@@ -235,7 +265,7 @@ func _draw_compass(vs: Vector2) -> void:
 			col = col.darkened(0.5)
 		var pt := Vector2(x, y - 2)
 		canvas.draw_colored_polygon(PackedVector2Array([pt + Vector2(0, -size), pt + Vector2(size, 0), pt + Vector2(0, size), pt + Vector2(-size, 0)]), col)
-	canvas.draw_line(Vector2(cx, y - 16), Vector2(cx, y - 8), GOLD, 2.0)
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(cx - 6, y - 15), Vector2(cx + 6, y - 15), Vector2(cx, y - 7)]), GOLD)
 
 
 func _draw_direction(c: Vector2) -> void:
@@ -294,11 +324,11 @@ func _draw_death(vs: Vector2) -> void:
 	var t: float = av.death_t
 	var a := clampf(t / 1.2, 0.0, 1.0)
 	canvas.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.12, 0.0, 0.0, 0.28 * a))
-	_text(Vector2(0, vs.y * 0.4), "You have fallen", 42, Color(BLOOD.lightened(0.25), a), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+	_text(Vector2(0, vs.y * 0.4), "You have fallen", 46, Color(BLOOD.lightened(0.25), a), HORIZONTAL_ALIGNMENT_CENTER, vs.x, font_title)
 	if av.killer_name != "":
 		_text(Vector2(0, vs.y * 0.4 + 36), "slain by %s" % av.killer_name, 17, Color(GOLD, a * 0.8), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
 	if t > 1.5:
 		var b := clampf((t - 1.5) / 0.5, 0.0, 1.0)
-		_text(Vector2(0, vs.y * 0.58), "SPACE  take the next man          B  return to command", 18, Color(GOLD, b), HORIZONTAL_ALIGNMENT_CENTER, vs.x)
+		_text(Vector2(0, vs.y * 0.58), "SPACE  take the next man          B  return to command", 18, Color(GOLD, b), HORIZONTAL_ALIGNMENT_CENTER, vs.x, font_caps)
 		var left := maxf(0.0, 5.0 - t)
 		_text(Vector2(0, vs.y * 0.58 + 26), "returning to command in %d" % int(ceil(left)), 13, Color(GOLD_DIM, b), HORIZONTAL_ALIGNMENT_CENTER, vs.x)

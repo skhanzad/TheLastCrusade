@@ -172,7 +172,11 @@ func _api() -> void:
 	var checks := []
 	checks.append(["clip_length Walk > 0", cr.clip_length(&"Knight", &"Walk") > 0.0])
 	checks.append(["clip_length unknown model falls back", cr.clip_length(&"NoSuchModel", &"Walk") > 0.0])
-	checks.append(["mount_clip_length Destrier Walk ~1.26", absf(cr.mount_clip_length(&"Destrier", &"Walk") - 1.26) < 0.1])
+	var dw := 1.26
+	var am = JSON.parse_string(FileAccess.get_file_as_string("res://assets/animals/manifest.json")) if FileAccess.file_exists("res://assets/animals/manifest.json") else null
+	if am is Dictionary and am.get("Destrier") is Dictionary and am.Destrier.get("clips") is Dictionary and am.Destrier.clips.get("Walk") is Dictionary:
+		dw = float(am.Destrier.clips.Walk.get("length", dw))
+	checks.append(["mount_clip_length Destrier Walk ~%.2f (manifest)" % dw, absf(cr.mount_clip_length(&"Destrier", &"Walk") - dw) < 0.1])
 	var head: Vector3 = cr.bone_world(foot, &"Head")
 	checks.append(["bone_world Head on foot %s" % head, absf(head.y - foot.pos.y - 1.6) < 0.25 and Vector2(head.x - foot.pos.x, head.z - foot.pos.z).length() < 0.4])
 	var rhead: Vector3 = cr.bone_world(rider, &"Head")

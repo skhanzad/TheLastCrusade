@@ -20,6 +20,7 @@ var _amount := 0.0
 var _run := 0.0
 var _pain := 0.0
 var _noise := FastNoiseLite.new()
+var _who: Soldier               ## embodied soldier: blood is capped by his missing health
 
 
 func setup(f: Node3D) -> void:
@@ -42,6 +43,7 @@ func setup(f: Node3D) -> void:
 
 
 func on_embodied(_s: Soldier) -> void:
+	_who = _s
 	if _s == null:
 		_amount = 0.0
 		_pain = 0.0
@@ -52,7 +54,11 @@ func add_blood(amount: float) -> void:
 		return
 	if _amount < 0.05:
 		_mat.set_shader_parameter("seed", 1.0 if randf() < 0.5 else 0.0)
-	_amount = clampf(_amount + amount, 0.0, 1.0)
+	# light wounds only fleck the edges; the screen fills as health runs out
+	var cap := 1.0
+	if _who and is_instance_valid(_who) and _who.max_hp > 0.0:
+		cap = clampf(0.3 + 0.75 * (1.0 - _who.hp / _who.max_hp), 0.3, 1.0)
+	_amount = clampf(_amount + amount, 0.0, maxf(cap, _amount))
 	_run = 0.0
 
 

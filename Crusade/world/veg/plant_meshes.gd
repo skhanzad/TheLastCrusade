@@ -261,29 +261,34 @@ static func grass_tuft(seed: int) -> ArrayMesh:
 	return _finish(st)
 
 
-## Tussock of tapered, curved grass blades for the GPU grass (grass.gdshader, mode 0).
-## UV: x across (-1..1), y 1 at the base .. 0 at the tip. COLOR: r shade, g tip dryness,
-## b blade height fraction, a blade importance (tall blades survive the distance thinning).
-static func grass_clump(seed: int, blades := 12) -> ArrayMesh:
+## Clump of tapered, curved grass blades for the GPU grass (grass.gdshader, mode 0).
+## Green season: a mix of broad leafy blades, fine blades and a few tall seed culms,
+## knee-high. `coarse` builds the mid-distance clump: fewer, wider blades on a wider
+## base, three rows. UV: x across (-1..1), y 1 at the base .. 0 at the tip. COLOR: r shade,
+## g tip yellowing, b blade height fraction, a importance (tall blades survive thinning).
+static func grass_clump(seed: int, blades := 12, coarse := false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rows := [0.0, 0.3, 0.6, 0.85, 1.0]
+	var rows := [0.0, 0.45, 1.0] if coarse else [0.0, 0.28, 0.55, 0.8, 1.0]
+	var spread := 0.42 if coarse else 0.24
+	var wmul := 2.1 if coarse else 1.0
 	for k in blades:
-		var a := TAU * (k + rng.randf_range(-0.35, 0.35)) / blades
+		var a := TAU * (k + rng.randf_range(-0.4, 0.4)) / blades
 		var d := Vector3(cos(a), 0, sin(a))
-		var base := d * rng.randf_range(0.0, 0.16)
-		# a few tall flowering culms, most blades short and arching outwards
-		var tall := k < 3
-		var h := rng.randf_range(0.5, 0.78) if tall else rng.randf_range(0.16, 0.44)
-		var lean := rng.randf_range(0.05, 0.25) if tall else rng.randf_range(0.35, 0.85)
-		var fd := d.rotated(Vector3.UP, rng.randf_range(-0.5, 0.5))
-		var side := Vector3(-fd.z, 0, fd.x)
-		var w := rng.randf_range(0.008, 0.012) if tall else rng.randf_range(0.014, 0.026)
-		var shade := rng.randf_range(0.78, 1.08)
-		var dry := rng.randf()
-		var imp := 1.0 if tall else clampf(h / 0.46, 0.0, 1.0) * 0.85
+		var base := d * sqrt(rng.randf()) * spread
+		# ~15 % tall seed culms, half medium leafy blades, the rest short and arching
+		var r := rng.randf()
+		var kind := 0 if r < 0.15 else (1 if r < 0.65 else 2)
+		var h: float = [rng.randf_range(0.7, 1.05), rng.randf_range(0.38, 0.7), rng.randf_range(0.16, 0.38)][kind]
+		var lean: float = [rng.randf_range(0.05, 0.22), rng.randf_range(0.2, 0.6), rng.randf_range(0.4, 0.95)][kind]
+		var w: float = [rng.randf_range(0.006, 0.01), rng.randf_range(0.016, 0.03), rng.randf_range(0.012, 0.024)][kind] * wmul
+		var fd := d.rotated(Vector3.UP, rng.randf_range(-0.7, 0.7))
+		var side := Vector3(-fd.z, 0, fd.x).rotated(Vector3.UP, rng.randf_range(-0.4, 0.4))
+		var shade := rng.randf_range(0.72, 1.1)
+		var yel := rng.randf()
+		var imp: float = [1.0, 0.55 + 0.4 * clampf(h / 0.7, 0.0, 1.0), 0.15 + 0.3 * rng.randf()][kind]
 		var pts := []
 		var nrm := []
 		for t in rows:
@@ -296,22 +301,24 @@ static func grass_clump(seed: int, blades := 12) -> ArrayMesh:
 				n = -n
 			pts.append(p)
 			nrm.append(n)
-		for r in rows.size() - 1:
-			var t0: float = rows[r]
-			var t1: float = rows[r + 1]
-			var w0 := w * (1.0 - pow(t0, 1.6))
-			var w1 := w * (1.0 - pow(t1, 1.6))
-			var p0: Vector3 = pts[r]
-			var p1: Vector3 = pts[r + 1]
+		for ri in rows.size() - 1:
+			var t0: float = rows[ri]
+			var t1: float = rows[ri + 1]
+			# leafy blades are widest a little above the base
+			var w0 := w * (1.0 - pow(t0, 1.5)) * (0.75 + 0.25 * sin(minf(t0 * 4.0, PI * 0.5)))
+			var w1 := w * (1.0 - pow(t1, 1.5)) * (0.75 + 0.25 * sin(minf(t1 * 4.0, PI * 0.5)))
+			var p0: Vector3 = pts[ri]
+			var p1: Vector3 = pts[ri + 1]
 			var q := [p0 - side * w0, p0 + side * w0, p1 - side * w1, p1 + side * w1]
 			var uv := [Vector2(-1, 1.0 - t0), Vector2(1, 1.0 - t0), Vector2(-1, 1.0 - t1), Vector2(1, 1.0 - t1)]
-			var nn := [nrm[r], nrm[r], nrm[r + 1], nrm[r + 1]]
-			var tris := [0, 2, 1, 1, 2, 3] if r < rows.size() - 2 else [0, 2, 1]
+			var nn := [nrm[ri], nrm[ri], nrm[ri + 1], nrm[ri + 1]]
+			var last := ri == rows.size() - 2
+			var tris := [0, 2, 1] if last else [0, 2, 1, 1, 2, 3]
+			if last:
+				q[2] = p1   # pointed tip
 			for i in tris:
 				var ii: int = i
-				if r == rows.size() - 2 and ii == 2:
-					q[2] = p1   # pointed tip
-				st.set_color(Color(shade, dry, h / 0.78, imp))
+				st.set_color(Color(shade, yel, h / 1.05, imp))
 				st.set_normal(nn[ii])
 				st.set_uv(uv[ii])
 				st.set_uv2(Vector2(imp, 0))
@@ -320,57 +327,173 @@ static func grass_clump(seed: int, blades := 12) -> ArrayMesh:
 	return st.commit()
 
 
-## Summer forbs packed in one mesh, picked per instance in grass.gdshader (mode 1, UV2.x =
-## variant): 0 thistle, 1 wild fennel, 2 yellow fleabane, 3 dry seed heads / squill.
-## Vertex colours are sRGB.
+## Weeds and wild flowers packed in one mesh, picked per instance by habitat in
+## grass.gdshader (mode 1, UV2.x = variant): 0 thistle, 1 wild fennel, 2 crown daisy,
+## 3 dock, 4 plantain, 5 red anemones, 6 mallow, 7 chamomile. Vertex colours are sRGB.
 static func forbs(seed: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# 0 thistle: spiny grey-green rosette + branched stalk with purple and dry heads
+	# 0 thistle: spiny grey-green rosette + branched stalk with purple heads
 	_set_var(st, 0)
-	var leaf := Color(0.5, 0.55, 0.44)
+	var leaf := Color(0.46, 0.55, 0.4)
 	for k in 6:
 		var a := TAU * k / 6.0 + rng.randf_range(-0.2, 0.2)
-		_spike_leaf(st, Vector3.ZERO, Vector3(cos(a), 0.0, sin(a)), rng.randf_range(0.22, 0.32), 0.07, 0.12, leaf)
-	var top := Vector3(rng.randf_range(-0.05, 0.05), rng.randf_range(0.6, 0.85), rng.randf_range(-0.05, 0.05))
-	_stalk(st, Vector3.ZERO, top, 0.012, Color(0.52, 0.55, 0.42))
+		_spike_leaf(st, Vector3.ZERO, Vector3(cos(a), 0.0, sin(a)), rng.randf_range(0.24, 0.34), 0.07, 0.12, leaf)
+	var top := Vector3(rng.randf_range(-0.05, 0.05), rng.randf_range(0.65, 0.9), rng.randf_range(-0.05, 0.05))
+	_stalk(st, Vector3.ZERO, top, 0.012, Color(0.45, 0.55, 0.38))
 	for k in 3:
 		var hp := top + Vector3(rng.randf_range(-0.14, 0.14), rng.randf_range(-0.22, 0.02), rng.randf_range(-0.14, 0.14))
 		if k > 0:
-			_stalk(st, top * 0.7, hp, 0.008, Color(0.52, 0.55, 0.42))
-		var hc := Color(0.55, 0.3, 0.62) if k == 0 else Color(0.62, 0.52, 0.36)
-		_blob(st, hp, Vector3(0.045, 0.05, 0.045), hc, rng, 2, 5, 0.15, 0.75)
-	# 1 wild fennel: tall thin stalks with flat yellow umbels
+			_stalk(st, top * 0.7, hp, 0.008, Color(0.45, 0.55, 0.38))
+		_blob(st, hp, Vector3(0.045, 0.05, 0.045), Color(0.62, 0.28, 0.7), rng, 2, 5, 0.15, 0.75)
+	# 1 wild fennel: tall thin stalks with flat yellow umbels and feathery leaves
 	_set_var(st, 1)
 	for k in 3:
-		var tp := Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.9, 1.45), rng.randf_range(-0.2, 0.2))
-		_stalk(st, Vector3(rng.randf_range(-0.05, 0.05), 0, rng.randf_range(-0.05, 0.05)), tp, 0.01, Color(0.5, 0.56, 0.3))
-		# compound umbel: a few small umbellets on short rays
+		var tp := Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.9, 1.4), rng.randf_range(-0.2, 0.2))
+		_stalk(st, Vector3(rng.randf_range(-0.05, 0.05), 0, rng.randf_range(-0.05, 0.05)), tp, 0.01, Color(0.42, 0.58, 0.26))
 		for u in 5:
 			var ua := TAU * u / 5.0 + rng.randf_range(-0.3, 0.3)
 			var up := tp + Vector3(cos(ua) * 0.06, rng.randf_range(0.0, 0.03), sin(ua) * 0.06)
-			_stalk(st, tp - Vector3(0, 0.02, 0), up, 0.003, Color(0.55, 0.58, 0.3))
-			_umbel(st, up, rng.randf_range(0.025, 0.035), Color(0.84, 0.72, 0.22))
-		_spike_leaf(st, Vector3(0, 0.05, 0), Vector3(rng.randf_range(-1, 1), 0.0, rng.randf_range(-1, 1)).normalized(), 0.25, 0.04, 0.2, Color(0.44, 0.52, 0.28))
-	# 2 fleabane / inula: knee-high bushy clump of small yellow heads
+			_stalk(st, tp - Vector3(0, 0.02, 0), up, 0.003, Color(0.5, 0.6, 0.28))
+			_umbel(st, up, rng.randf_range(0.025, 0.035), Color(0.9, 0.78, 0.2))
+		for f in 3:
+			_spike_leaf(st, Vector3(0, 0.05 + f * 0.12, 0), Vector3(rng.randf_range(-1, 1), 0.0, rng.randf_range(-1, 1)).normalized(), 0.28, 0.05, 0.22, Color(0.36, 0.56, 0.24))
+	# 2 crown daisy (Glebionis): bushy knee-high clump of yellow heads
 	_set_var(st, 2)
-	for k in 7:
-		var tp := Vector3(rng.randf_range(-0.16, 0.16), rng.randf_range(0.3, 0.52), rng.randf_range(-0.16, 0.16))
-		_stalk(st, Vector3(tp.x * 0.3, 0, tp.z * 0.3), tp, 0.008, Color(0.4, 0.48, 0.26))
-		_blob(st, tp, Vector3(0.035, 0.022, 0.035), Color(0.92, 0.76, 0.18), rng, 2, 5, 0.1, 0.8)
-	# 3 dry seed heads with a white squill spike
+	for k in 5:
+		var a := rng.randf() * TAU
+		_broad_leaf(st, Vector3.ZERO, Vector3(cos(a), 0, sin(a)), 0.22, 0.06, 0.12, Color(0.3, 0.5, 0.2))
+	for k in 9:
+		var tp := Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.3, 0.6), rng.randf_range(-0.2, 0.2))
+		_stalk(st, Vector3(tp.x * 0.3, 0, tp.z * 0.3), tp, 0.007, Color(0.34, 0.52, 0.22))
+		_flower(st, tp, 0.045, Color(0.98, 0.82, 0.12), Color(0.85, 0.55, 0.1), 10)
+	# 3 dock: big wavy lanceolate leaves and a rust-brown seed spike
 	_set_var(st, 3)
+	for k in 7:
+		var a := TAU * k / 7.0 + rng.randf_range(-0.25, 0.25)
+		_broad_leaf(st, Vector3(0, 0.02, 0), Vector3(cos(a), 0, sin(a)), rng.randf_range(0.38, 0.55), rng.randf_range(0.08, 0.11), rng.randf_range(0.18, 0.32), Color(0.22, 0.42, 0.14))
+	var dt := Vector3(rng.randf_range(-0.06, 0.06), rng.randf_range(0.75, 1.0), rng.randf_range(-0.06, 0.06))
+	_stalk(st, Vector3.ZERO, dt, 0.012, Color(0.42, 0.36, 0.2))
+	for k in 6:
+		var y := lerpf(0.45, 1.0, k / 5.0)
+		_blob(st, dt * y + Vector3(rng.randf_range(-0.04, 0.04), 0, rng.randf_range(-0.04, 0.04)), Vector3(0.028, 0.07, 0.028), Color(0.55, 0.3, 0.16), rng, 2, 4, 0.1, 0.8)
+	# 4 plantain: flat rosette of broad ribbed leaves with thin flower spikes
+	_set_var(st, 4)
+	for k in 8:
+		var a := TAU * k / 8.0 + rng.randf_range(-0.2, 0.2)
+		_broad_leaf(st, Vector3(0, 0.01, 0), Vector3(cos(a), 0, sin(a)), rng.randf_range(0.18, 0.26), rng.randf_range(0.06, 0.08), rng.randf_range(0.04, 0.1), Color(0.26, 0.46, 0.16))
 	for k in 4:
-		var tp := Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.45, 0.75), rng.randf_range(-0.12, 0.12))
-		_stalk(st, Vector3(tp.x * 0.2, 0, tp.z * 0.2), tp, 0.007, Color(0.68, 0.6, 0.42))
-		_blob(st, tp, Vector3(0.03, 0.06, 0.03), Color(0.74, 0.64, 0.44), rng, 2, 4, 0.1, 0.8)
-	var sq := Vector3(0.05, 0.0, -0.04)
-	_stalk(st, sq, sq + Vector3(0, 0.55, 0), 0.01, Color(0.5, 0.42, 0.36))
-	_blob(st, sq + Vector3(0, 0.66, 0), Vector3(0.035, 0.14, 0.035), Color(0.94, 0.92, 0.86), rng, 3, 5, 0.1, 0.85)
+		var tp := Vector3(rng.randf_range(-0.1, 0.1), rng.randf_range(0.3, 0.45), rng.randf_range(-0.1, 0.1))
+		_stalk(st, Vector3.ZERO, tp, 0.005, Color(0.4, 0.5, 0.26))
+		_blob(st, tp, Vector3(0.014, 0.045, 0.014), Color(0.55, 0.5, 0.36), rng, 2, 4, 0.1, 0.8)
+	# 5 red anemones (crown anemone): a patch of scarlet cups on short stems
+	_set_var(st, 5)
+	for k in 6:
+		var a := rng.randf() * TAU
+		_broad_leaf(st, Vector3.ZERO, Vector3(cos(a), 0, sin(a)), 0.12, 0.05, 0.05, Color(0.28, 0.48, 0.2))
+	for k in 7:
+		var tp := Vector3(rng.randf_range(-0.22, 0.22), rng.randf_range(0.18, 0.36), rng.randf_range(-0.22, 0.22))
+		_stalk(st, Vector3(tp.x, 0, tp.z) * 0.6, tp, 0.005, Color(0.36, 0.5, 0.24))
+		var red := Color(0.86, 0.08, 0.07) if k % 4 != 3 else Color(0.62, 0.15, 0.55)
+		_cup(st, tp, 0.05, red, Color(0.12, 0.08, 0.1))
+	# 6 mallow: mound of round leaves with pink flowers
+	_set_var(st, 6)
+	for k in 10:
+		var a := rng.randf() * TAU
+		var c := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.02, 0.22) + Vector3(0, rng.randf_range(0.08, 0.3), 0)
+		_round_leaf(st, c, rng.randf_range(0.06, 0.09), Vector3(cos(a), 0.6, sin(a)).normalized(), Color(0.25, 0.46, 0.17))
+	for k in 5:
+		var a := rng.randf() * TAU
+		_flower(st, Vector3(cos(a) * 0.15, rng.randf_range(0.25, 0.36), sin(a) * 0.15), 0.04, Color(0.86, 0.5, 0.78), Color(0.95, 0.85, 0.9), 5)
+	# 7 chamomile: white daisies over feathery foliage
+	_set_var(st, 7)
+	for k in 6:
+		var a := rng.randf() * TAU
+		_spike_leaf(st, Vector3.ZERO, Vector3(cos(a), 0, sin(a)), 0.16, 0.035, 0.1, Color(0.34, 0.52, 0.24))
+	for k in 11:
+		var tp := Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.2, 0.42), rng.randf_range(-0.2, 0.2))
+		_stalk(st, Vector3(tp.x * 0.4, 0, tp.z * 0.4), tp, 0.004, Color(0.36, 0.52, 0.24))
+		_flower(st, tp, 0.03, Color(0.97, 0.96, 0.92), Color(0.95, 0.78, 0.15), 9)
 	st.index()
 	return st.commit()
+
+
+static func _broad_leaf(st: SurfaceTool, base: Vector3, d: Vector3, length: float, width: float, rise: float, col: Color) -> void:
+	## Arching broad leaf (dock, plantain): 4 segments, folded along the midrib, darker at
+	## the base; UV.y 1 at the base, 0 at the tip (wind weight).
+	var side := Vector3(-d.z, 0, d.x)
+	var prev := []
+	for i in 5:
+		var t := i / 4.0
+		var c := base + d * length * t + Vector3(0, rise * sin(t * PI * 0.8) - rise * 0.35 * t * t, 0)
+		var w := width * pow(sin(PI * clampf(t * 0.92 + 0.04, 0.0, 1.0)), 0.7)
+		var fold := Vector3(0, w * 0.35, 0)
+		var row := [c - side * w + fold * 0.0, c + fold, c + side * w]
+		if i > 0:
+			var shade := col * (0.75 + 0.3 * t)
+			for s in 2:
+				var q := [prev[s], prev[s + 1], row[s], row[s + 1]]
+				var n: Vector3 = ((q[2] as Vector3) - (q[0] as Vector3)).cross((q[1] as Vector3) - (q[0] as Vector3)).normalized()
+				if n.y < 0.0:
+					n = -n
+				for k in [0, 2, 1, 1, 2, 3]:
+					st.set_color(shade)
+					st.set_normal(n)
+					st.set_uv(Vector2(0, 1.0 - t))
+					st.set_uv2(Vector2(_cur_var, 0))
+					st.add_vertex(q[k])
+		prev = row
+
+
+static func _round_leaf(st: SurfaceTool, c: Vector3, r: float, n: Vector3, col: Color) -> void:
+	## Small round leaf (fan of 6 triangles) facing n.
+	var u := n.cross(Vector3.FORWARD if absf(n.z) < 0.9 else Vector3.RIGHT).normalized()
+	var v := n.cross(u)
+	for j in 6:
+		var a0 := TAU * j / 6.0
+		var a1 := TAU * (j + 1) / 6.0
+		var p := [c + n * r * 0.15, c + (u * cos(a0) + v * sin(a0)) * r, c + (u * cos(a1) + v * sin(a1)) * r]
+		for k in [0, 2, 1]:
+			st.set_color(col * (1.05 if k == 0 else 0.85))
+			st.set_normal(n)
+			st.set_uv(Vector2(0, 0.3))
+			st.set_uv2(Vector2(_cur_var, 0))
+			st.add_vertex(p[k])
+
+
+static func _flower(st: SurfaceTool, c: Vector3, r: float, petal: Color, eye: Color, petals := 8) -> void:
+	## Flat daisy-like head: ring of petals around a domed eye, facing up.
+	for j in petals:
+		var a := TAU * j / petals
+		var a0 := a - PI / petals * 0.7
+		var a1 := a + PI / petals * 0.7
+		var p := [c + Vector3(cos(a0), 0, sin(a0)) * r * 0.3, c + Vector3(cos(a), -0.15, sin(a)) * r, c + Vector3(cos(a1), 0, sin(a1)) * r * 0.3]
+		for k in [0, 1, 2]:
+			st.set_color(petal)
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(0, 0))
+			st.set_uv2(Vector2(_cur_var, 0))
+			st.add_vertex(p[k])
+	_umbel(st, c + Vector3(0, 0.004, 0), r * 0.35, eye)
+
+
+static func _cup(st: SurfaceTool, c: Vector3, r: float, col: Color, eye: Color) -> void:
+	## Open cup flower (anemone/poppy): 6 petals tilted up around a dark centre.
+	for j in 6:
+		var a0 := TAU * j / 6.0
+		var a1 := TAU * (j + 1) / 6.0
+		var am := (a0 + a1) * 0.5
+		var p := [c, c + Vector3(cos(a0) * r, r * 0.55, sin(a0) * r), c + Vector3(cos(am) * r * 1.1, r * 0.75, sin(am) * r * 1.1), c + Vector3(cos(a1) * r, r * 0.55, sin(a1) * r)]
+		var n := Vector3(-cos(am), 1.2, -sin(am)).normalized()
+		for k in [0, 2, 1, 0, 3, 2]:
+			st.set_color(col * (0.8 if k == 0 else 1.0))
+			st.set_normal(n)
+			st.set_uv(Vector2(0, 0))
+			st.set_uv2(Vector2(_cur_var, 0))
+			st.add_vertex(p[k])
+	_umbel(st, c + Vector3(0, r * 0.12, 0), r * 0.3, eye)
 
 
 ## Small stones and pebbles (mode 2): four faceted shapes packed as variants, sRGB grey.
@@ -943,3 +1066,83 @@ static func gold_vein(seed: int) -> ArrayMesh:
 	gs.index()
 	gs.commit(out)
 	return out
+
+
+## Marsh vegetation for the GPU reed layer (grass.gdshader mode 3, UV2.x = variant):
+## 0 common reed (Phragmites: tall thin stems, strap leaves, purple-brown plumes),
+## 1 bulrush / cattail (flat blade leaves, brown cigar heads), 2 papyrus (bare triangular
+## stems with drooping mop heads; Hula), 3 sedge tussock (dense blue-green, knee-high).
+## Vertex colours are sRGB; UV.y 1 at the base .. 0 at the top (wind weight).
+static func reeds(seed: int, coarse := false) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var k_stems := 7 if coarse else 10
+	# 0 Phragmites
+	_set_var(st, 0)
+	for k in k_stems:
+		var a := rng.randf() * TAU
+		var b := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.45)
+		var h := rng.randf_range(1.8, 2.8)
+		var top := b + Vector3(rng.randf_range(-0.15, 0.15), h, rng.randf_range(-0.15, 0.15))
+		_stalk(st, b, top, 0.012, Color(0.55, 0.56, 0.32))
+		for l in 2:
+			var y := rng.randf_range(0.35, 0.8)
+			var la := rng.randf() * TAU
+			_blade(st, b.lerp(top, y), Vector3(cos(la), 0, sin(la)), rng.randf_range(0.35, 0.55), 0.025, Color(0.42, 0.52, 0.26), 0.55)
+		if rng.randf() < 0.7:
+			_blob(st, top + Vector3(0.03, 0.1, 0.0), Vector3(0.04, 0.15, 0.04), Color(0.46, 0.38, 0.3), rng, 2, 4, 0.2, 0.85)
+	# 1 bulrush / cattail
+	_set_var(st, 1)
+	for k in (8 if coarse else 14):
+		var a := rng.randf() * TAU
+		var b := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.35)
+		_blade(st, b, Vector3(cos(a + rng.randf_range(-1, 1)), 0, sin(a)), rng.randf_range(1.2, 1.9), 0.03, Color(0.36, 0.48, 0.22), 0.12)
+	for k in (3 if coarse else 5):
+		var b := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
+		var top := b + Vector3(rng.randf_range(-0.08, 0.08), rng.randf_range(1.5, 2.1), rng.randf_range(-0.08, 0.08))
+		_stalk(st, b, top, 0.01, Color(0.45, 0.5, 0.28))
+		_blob(st, top - Vector3(0, 0.22, 0), Vector3(0.035, 0.13, 0.035), Color(0.36, 0.22, 0.12), rng, 2, 5, 0.05, 0.85)
+	# 2 papyrus
+	_set_var(st, 2)
+	for k in (5 if coarse else 8):
+		var a := rng.randf() * TAU
+		var b := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.4)
+		var top := b + Vector3(cos(a) * rng.randf_range(0.1, 0.45), rng.randf_range(2.0, 3.2), sin(a) * rng.randf_range(0.1, 0.45))
+		_stalk(st, b, top, 0.016, Color(0.4, 0.55, 0.26))
+		# mop head: drooping rays
+		for r in (5 if coarse else 7):
+			var ra := TAU * r / (5.0 if coarse else 7.0) + rng.randf_range(-0.2, 0.2)
+			_blade(st, top, Vector3(cos(ra), 0, sin(ra)), rng.randf_range(0.28, 0.4), 0.012, Color(0.5, 0.62, 0.26), -0.25)
+	# 3 sedge tussock
+	_set_var(st, 3)
+	for k in (10 if coarse else 16):
+		var a := TAU * k / (10.0 if coarse else 16.0) + rng.randf_range(-0.2, 0.2)
+		var b := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.18)
+		_blade(st, b, Vector3(cos(a), 0, sin(a)), rng.randf_range(0.55, 0.95), 0.018, Color(0.3, 0.42, 0.24) * rng.randf_range(0.85, 1.15), rng.randf_range(0.2, 0.6))
+	st.index()
+	return st.commit()
+
+
+static func _blade(st: SurfaceTool, base: Vector3, d: Vector3, length: float, width: float, col: Color, lean := 0.4) -> void:
+	## Arching strap leaf from `base`, mostly upright for lean ~0, drooping for lean < 0.
+	var side := Vector3(-d.z, 0, d.x).normalized()
+	var prev_l := base - side * width
+	var prev_r := base + side * width
+	for i in range(1, 5):
+		var t := i / 4.0
+		var p := base + d * length * (maxf(lean, 0.1) * t * t + 0.05 * t) + Vector3.UP * length * (t - absf(minf(lean, 0.0)) * t * t * 2.0) * (1.0 - maxf(lean, 0.0) * 0.45 * t * t)
+		var w := width * (1.0 - t * 0.9)
+		var l := p - side * w
+		var r := p + side * w
+		var q := [prev_l, prev_r, l, r]
+		var n := side.cross((p - base).normalized()).normalized()
+		for k in [0, 2, 1, 1, 2, 3]:
+			st.set_color(col * (0.78 + 0.3 * t))
+			st.set_normal(n)
+			st.set_uv(Vector2(0, 1.0 - t * clampf((base.y + length) / 2.5, 0.3, 1.0)))
+			st.set_uv2(Vector2(_cur_var, 0))
+			st.add_vertex(q[k])
+		prev_l = l
+		prev_r = r

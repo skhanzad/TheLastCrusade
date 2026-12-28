@@ -22,6 +22,7 @@ func build(p_world) -> void:
 	gen = world.gen
 	_make_textures()
 	river_mat = ShaderMaterial.new()
+	river_mat.render_priority = -20   # before the atmosphere pass (mist over water)
 	river_mat.shader = SHADER
 	river_mat.set_shader_parameter("wave_normal", wave_tex)
 	river_mat.set_shader_parameter("foam_tex", foam_tex)
@@ -188,15 +189,36 @@ func _piece(verts: PackedVector3Array, uvs: PackedVector2Array, w: int, k0: int,
 
 func _sea() -> void:
 	sea_mat = ShaderMaterial.new()
+	sea_mat.render_priority = -20   # before the atmosphere pass (mist over water)
 	sea_mat.shader = SHADER
 	sea_mat.set_shader_parameter("wave_normal", wave_tex)
 	sea_mat.set_shader_parameter("foam_tex", foam_tex)
 	sea_mat.set_shader_parameter("sea", true)
-	sea_mat.set_shader_parameter("shallow_color", Color(0.2, 0.5, 0.48))
-	sea_mat.set_shader_parameter("deep_color", Color(0.03, 0.2, 0.3))
-	sea_mat.set_shader_parameter("clarity", 3.5)
-	sea_mat.set_shader_parameter("wave_height", 0.12)
-	sea_mat.set_shader_parameter("reflect_boost", 0.06)
+	if gen.bid == 4:
+		# marsh: still, peat-stained water (tannin brown-olive), little visibility
+		sea_mat.set_shader_parameter("marsh", true)
+		var sz := FastNoiseLite.new()
+		sz.seed = gen.seed + 777
+		sz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		sz.frequency = 0.02
+		sz.fractal_octaves = 4
+		var si := sz.get_seamless_image(256, 256, false, false, 0.15, true)
+		si.convert(Image.FORMAT_L8)
+		si.generate_mipmaps()
+		sea_mat.set_shader_parameter("scum_tex", ImageTexture.create_from_image(si))
+		sea_mat.set_shader_parameter("shallow_color", Color(0.24, 0.22, 0.12))
+		sea_mat.set_shader_parameter("deep_color", Color(0.05, 0.06, 0.03))
+		sea_mat.set_shader_parameter("murk_color", Color(0.2, 0.2, 0.1))
+		sea_mat.set_shader_parameter("clarity", 0.35)
+		sea_mat.set_shader_parameter("wave_height", 0.0)
+		sea_mat.set_shader_parameter("reflect_boost", 0.1)
+		sea_mat.set_shader_parameter("foam_amount", 0.3)
+	else:
+		sea_mat.set_shader_parameter("shallow_color", Color(0.2, 0.5, 0.48))
+		sea_mat.set_shader_parameter("deep_color", Color(0.03, 0.2, 0.3))
+		sea_mat.set_shader_parameter("clarity", 3.5)
+		sea_mat.set_shader_parameter("wave_height", 0.12)
+		sea_mat.set_shader_parameter("reflect_boost", 0.06)
 	# fine plane near the map, coarse ring outside
 	var near := PlaneMesh.new()
 	var ext: float = (gen.half + gen.MARGIN) * 2.0
@@ -210,6 +232,8 @@ func _sea() -> void:
 	mi.position = Vector3(0.0, gen.water_level, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	if gen.bid == 4:
+		return   # marsh: no open sea beyond the map
 	var far := PlaneMesh.new()
 	far.size = Vector2(12000.0, 12000.0)
 	var mf := MeshInstance3D.new()

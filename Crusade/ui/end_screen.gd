@@ -19,6 +19,7 @@ var _panel: Control
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Style.use_culture(Style.player_culture())
 	theme = Style.theme()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -30,14 +31,26 @@ func setup(win: int) -> void:
 	var me := Game.player_id()
 	var victory := win == me
 	var draw := win < 0
-	add_child(PauseMenu.make_backdrop(Color(0.10, 0.02, 0.015, 0.5) if not victory else Color(0.08, 0.06, 0.02, 0.45), 2.6))
-	add_child(_vignette(Color(0.35, 0.03, 0.02, 0.85) if not victory else Color(0.25, 0.16, 0.04, 0.7)))
+	var islamic := Style.culture == &"sultanate"
+	var win_tint := Color(0.02, 0.05, 0.10, 0.5) if islamic else Color(0.08, 0.05, 0.03, 0.48)
+	add_child(PauseMenu.make_backdrop(Color(0.10, 0.02, 0.015, 0.55) if not victory else win_tint, 2.6))
+	add_child(_vignette(Color(0.35, 0.03, 0.02, 0.88) if not victory else (Color(0.03, 0.10, 0.20, 0.8) if islamic else Color(0.25, 0.14, 0.04, 0.75))))
+	var pat := Style.pattern()
+	if pat:
+		var pr := TextureRect.new()
+		pr.texture = pat
+		pr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pr.stretch_mode = TextureRect.STRETCH_TILE
+		pr.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		pr.modulate = Color(Style.GOLD, 0.035)
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(pr)
 
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_top = 36
-	root.offset_bottom = -30
-	root.add_theme_constant_override("separation", 10)
+	root.offset_top = 14
+	root.offset_bottom = -24
+	root.add_theme_constant_override("separation", 6)
 	root.alignment = BoxContainer.ALIGNMENT_BEGIN
 	add_child(root)
 
@@ -47,16 +60,29 @@ func setup(win: int) -> void:
 	trow.add_theme_constant_override("separation", 48)
 	var f0 := Game.faction(me)
 	var foe := _enemy_of(me)
-	trow.add_child(Style.icon_rect(Style.crest(f0.culture if f0 else &"crusader"), 150))
+	trow.add_child(Style.icon_rect(Style.crest(f0.culture if f0 else &"crusader"), 136))
 	var word := "Stalemate" if draw else ("Victory" if victory else "Defeat")
-	_title = Style.label(word.to_upper(), 118, Style.GOLD_BRIGHT if victory else Color(0.86, 0.16, 0.12), &"title_black")
+	var tcol := Style.GOLD_BRIGHT if victory else Color(0.86, 0.16, 0.12)
+	_title = Style.label(word.to_upper() if Style.culture != &"crusader" else word, 108, tcol, &"title_black")
 	_title.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.01, 0.95))
 	_title.add_theme_constant_override("outline_size", 14)
 	_title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	_title.add_theme_constant_override("shadow_offset_y", 6)
-	trow.add_child(_title)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", -30)
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	if not draw:
+		# Latin "Victoria" / "Clades" in blackletter, or Arabic al-nasr / al-hazima in Kufic
+		var fl := Style.flavour_label("victory" if victory else "defeat", 54 if islamic else 46,
+			Style.GOLD if victory else Color(0.80, 0.30, 0.22))
+		if fl is Label:
+			(fl as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tv.add_child(fl)
+	tv.add_child(_title)
+	trow.add_child(tv)
 	var foe_cul: StringName = foe.culture if foe else &"sultanate"
-	var fc := Style.icon_rect(Style.crest(foe_cul), 150)
+	var fc := Style.icon_rect(Style.crest(foe_cul), 136)
 	fc.modulate = Color(1, 1, 1, 0.85) if victory else Color(1, 1, 1, 1)
 	trow.add_child(fc)
 	root.add_child(trow)
@@ -76,9 +102,16 @@ func setup(win: int) -> void:
 	var ml := Style.label(meta.to_upper(), 18, Style.GOLD, &"title")
 	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(ml)
+	if Style.culture != &"":
+		var dv := Style.divider(0.9)
+		var dh := HBoxContainer.new()
+		dh.alignment = BoxContainer.ALIGNMENT_CENTER
+		dv.custom_minimum_size = Vector2(760, 24)
+		dh.add_child(dv)
+		root.add_child(dh)
 
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 8)
+	gap.custom_minimum_size = Vector2(0, 2)
 	root.add_child(gap)
 
 	# --- panels ----------------------------------------------------------------
@@ -99,8 +132,10 @@ func setup(win: int) -> void:
 	for b in [b1, b2, b3]:
 		b.custom_minimum_size = Vector2(250, 56)
 		brow.add_child(b)
+	if Style.culture != &"":
+		Style.make_primary(b3 if victory else b2)
 	var gap2 := Control.new()
-	gap2.custom_minimum_size = Vector2(0, 14)
+	gap2.custom_minimum_size = Vector2(0, 6)
 	root.add_child(gap2)
 	root.add_child(brow)
 
@@ -148,12 +183,12 @@ func _vignette(col: Color) -> TextureRect:
 
 func _stats_panel() -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Style.wood_box(28))
+	p.add_theme_stylebox_override("panel", Style.wood_box(24))
 	p.custom_minimum_size = Vector2(620, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
-	v.add_child(Style.title("The Reckoning", 26))
+	v.add_child(_panel_head("The Reckoning"))
 	var facs: Array = Game.factions
 	var g := GridContainer.new()
 	g.columns = 1 + facs.size()
@@ -164,7 +199,7 @@ func _stats_panel() -> Control:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 8)
 		h.add_child(Style.icon_rect(Style.crest(f.culture), 30))
-		var nm := Style.label(String(Defs.CULTURES.get(f.culture, {}).get("short", f.name)), 20, f.color.lightened(0.35), &"title_bold")
+		var nm := Style.label(String(Defs.CULTURES.get(f.culture, {}).get("short", f.name)), 20, f.color.lightened(0.35), &"roman_bold")
 		h.add_child(nm)
 		g.add_child(h)
 	var rows := [["Enemies slain", "kills"], ["Men lost", "losses"], ["Resources gathered", "gathered"],
@@ -189,12 +224,12 @@ func _stats_panel() -> Control:
 
 func _regiments_panel() -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Style.wood_box(28))
+	p.add_theme_stylebox_override("panel", Style.wood_box(24))
 	p.custom_minimum_size = Vector2(620, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
-	v.add_child(Style.title("Hall of Valour", 26))
+	v.add_child(_panel_head("Hall of Valour"))
 	var regs: Array = []
 	var src: Variant = regiments_override if not regiments_override.is_empty() else null
 	if src == null and is_instance_valid(Game.command):
@@ -213,7 +248,7 @@ func _regiments_panel() -> Control:
 		var r: Regiment = regs[i]
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
-		var rank := Style.label("%d." % (i + 1), 22, Style.GOLD, &"title_bold")
+		var rank := Style.label("%d." % (i + 1), 22, Style.GOLD, &"roman_bold")
 		rank.custom_minimum_size = Vector2(30, 0)
 		h.add_child(rank)
 		var f := Game.faction(r.faction)
@@ -238,6 +273,21 @@ func _regiments_panel() -> Control:
 		h.add_child(s)
 		v.add_child(h)
 	return p
+
+
+## Panel heading with the culture's seal (wax seal / inlaid brass medallion) at its right.
+func _panel_head(text: String) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var t := Style.title(text, 28)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(t)
+	if Style.culture != &"":
+		var seal := Style.ui_tex("seal_" + String(Style.culture))
+		if seal:
+			h.add_child(Style.icon_rect(seal, 54))
+	return h
 
 
 static func _thousands(n: int) -> String:

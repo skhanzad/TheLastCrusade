@@ -59,8 +59,17 @@ func _request(key: StringName, kind: StringName, path: String, type: StringName 
 		_cache[key] = null
 		return null
 	if path != "":
-		ResourceLoader.load_threaded_request(path, "PackedScene", true)
-	_queue.append({"key": key, "kind": kind, "path": path, "type": type})
+		ResourceLoader.load_threaded_request(path, "PackedScene")
+	# multi-part buildings: load every part on a thread too. A blocking load() on the main
+	# thread can deadlock against a threaded load of the same prop elsewhere (campaign map).
+	var deps := PackedStringArray()
+	if kind == &"parts":
+		for part in Defs.building(type).get("parts", []):
+			var pp := Defs.prop_path(part[0])
+			if ResourceLoader.exists(pp) and not deps.has(pp):
+				deps.append(pp)
+				ResourceLoader.load_threaded_request(pp, "PackedScene")
+	_queue.append({"key": key, "kind": kind, "path": path, "type": type, "deps": deps})
 	return null
 
 
@@ -71,7 +80,11 @@ func _process(_delta: float) -> void:
 	for i in _queue.size():
 		var j: Dictionary = _queue[i]
 		var ready_ := true
-		if j.path != "":
+		for dp: String in j.get("deps", PackedStringArray()):
+			if ResourceLoader.load_threaded_get_status(dp) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				ready_ = false
+				break
+		if ready_ and j.path != "":
 			var st := ResourceLoader.load_threaded_get_status(j.path)
 			if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 				ready_ = false
@@ -172,7 +185,14 @@ func _instance(j: Dictionary) -> Node3D:
 			for part in Defs.building(j.type).get("parts", []):
 				var pp := Defs.prop_path(part[0])
 				if ResourceLoader.exists(pp):
-					var n: Node3D = (load(pp) as PackedScene).instantiate()
+					var ps: PackedScene = null
+					if ResourceLoader.load_threaded_get_status(pp) == ResourceLoader.THREAD_LOAD_LOADED:
+						ps = ResourceLoader.load_threaded_get(pp)
+					else:
+						ps = load(pp)   # already cached by an earlier thumbnail: no wait
+					if ps == null:
+						continue
+					var n: Node3D = ps.instantiate()
 					n.position = part[1]
 					n.rotation.y = part[2]
 					root.add_child(n)

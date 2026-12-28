@@ -19,6 +19,7 @@ var _width := 900.0
 var _t := 0.0
 var _hp_i := 0
 var _compact := false
+var _arches := {}               ## "w|h|culture" -> [left corner poly, right corner poly, outline]
 
 
 class Card extends Control:
@@ -81,8 +82,9 @@ class Card extends Control:
 		var lift := -5.0 if sel else 0.0
 		var rect := Rect2(Vector2(0, lift + 5.0), sz - Vector2(0, 5.0))
 		# body
+		var body := Color(0.075, 0.055, 0.04, 0.96) if Style.culture == &"" else Color(Style.PANEL, 0.97)
 		draw_rect(rect.grow(1.0), Color(0, 0, 0, 0.6))
-		draw_rect(rect, Color(0.075, 0.055, 0.04, 0.96))
+		draw_rect(rect, body)
 		# portrait backdrop: faction tint gradient
 		var pr := Rect2(rect.position + Vector2(3, 3), Vector2(rect.size.x - 6, rect.size.y * 0.58))
 		draw_rect(pr, fc.darkened(0.55))
@@ -93,6 +95,12 @@ class Card extends Control:
 			var gf := Style.font(&"symbols")
 			var gs := 34 if not compact else 26
 			draw_string(gf, pr.position + Vector2(0, pr.size.y * 0.5 + gs * 0.36), glyph, HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, gs, Color(Style.PARCHMENT, 0.85))
+		# arch head over the portrait: Gothic lancet (Latin) / Fatimid-Ayyubid keel arch (Islamic)
+		if Style.culture != &"":
+			var arch: Array = strip.arch_for(pr)
+			draw_colored_polygon(arch[0], body)
+			draw_colored_polygon(arch[1], body)
+			draw_polyline(arch[2], Color(Style.GOLD, 0.85), 1.2, true)
 		# faction band
 		draw_rect(Rect2(rect.position, Vector2(rect.size.x, 3)), fc.lightened(0.15))
 		# role glyph chip
@@ -160,6 +168,54 @@ class Card extends Control:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2(_width, CARD.y)
+
+
+## Corner masks and outline of the culture's arch over a portrait rect (cached per size).
+func arch_for(pr: Rect2) -> Array:
+	var key := "%d|%d|%s" % [int(pr.size.x), int(pr.size.y), Style.culture]
+	var base: Array = _arches.get(key, [])
+	if base.is_empty():
+		var w := pr.size.x
+		var a := w * 0.5
+		var half := PackedVector2Array()  # left springing -> apex, relative to the portrait's top-left
+		if Style.culture == &"sultanate":
+			# keel arch: a quarter circle rising from the springing, then straight to the point
+			var h := minf(a * 1.0, pr.size.y * 0.62)
+			var sy := h
+			var rr := a * 0.62
+			for i in 7:
+				var t := deg_to_rad(180.0 - i * 10.0)
+				half.append(Vector2(rr + cos(t) * rr, sy - sin(t) * rr))
+			half.append(Vector2(a, 0.0))
+		else:
+			# two-centred pointed (lancet) arch
+			var h2 := maxf(a * 1.04, minf(a * 1.15, pr.size.y * 0.66))
+			var r := (a * a + h2 * h2) / (2.0 * a)
+			var cx := r
+			var top := acos(clampf((a - cx) / r, -1.0, 1.0))
+			for i in 9:
+				var t := PI - (PI - top) * i / 8.0
+				half.append(Vector2(cx + cos(t) * r, h2 - sin(t) * r))
+		var left := PackedVector2Array([Vector2.ZERO])
+		left.append_array(half)
+		var right := PackedVector2Array([Vector2(w, 0)])
+		var outline := PackedVector2Array()
+		outline.append_array(half)
+		for i in range(half.size() - 1, -1, -1):
+			var p := half[i]
+			right.append(Vector2(w - p.x, p.y))
+			if i < half.size() - 1:
+				outline.append(Vector2(w - p.x, p.y))
+		base = [left, right, outline]
+		_arches[key] = base
+	var out: Array = []
+	for poly: PackedVector2Array in base:
+		var q := PackedVector2Array()
+		q.resize(poly.size())
+		for i in poly.size():
+			q[i] = poly[i] + pr.position
+		out.append(q)
+	return out
 
 
 func set_width(w: float) -> void:

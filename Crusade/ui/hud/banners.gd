@@ -70,35 +70,54 @@ class Banner extends Control:
 			return
 		var f := Game.faction(r.faction)
 		var fc := f.color if f else Color.GRAY
+		var islamic := f != null and f.culture == &"sultanate"
 		var w := 28.0
 		var x0 := 2.0
-		var top := 2.0
-		var fh := 30.0
+		var top := 9.0
+		var fh := 26.0
 		if r.routing:
 			var blink := fmod(Game.time * 2.5, 1.0) < 0.55
 			fc = fc.lerp(Color(0.95, 0.95, 0.9), 0.7 if blink else 0.35)
 		var sel := r.selected
+		var metal := Color(0.86, 0.70, 0.36)
 		# pole
-		draw_line(Vector2(16, top + fh + 6), Vector2(16, 51), Color(0.12, 0.08, 0.05, 0.9), 2.0)
-		# flag with swallowtail
-		var pts := PackedVector2Array([Vector2(x0, top), Vector2(x0 + w, top), Vector2(x0 + w, top + fh + 6),
-			Vector2(x0 + w * 0.5, top + fh - 2), Vector2(x0, top + fh + 6)])
+		draw_line(Vector2(16, top - 4), Vector2(16, 51), Color(0.12, 0.08, 0.05, 0.95), 2.0)
+		# Latin gonfanon: a crossbar and a swallowtail; Islamic 'alam: three tongues and a spear finial
+		var pts: PackedVector2Array
+		if islamic:
+			pts = PackedVector2Array([Vector2(x0, top), Vector2(x0 + w, top), Vector2(x0 + w, top + fh + 7),
+				Vector2(x0 + w * 0.833, top + fh), Vector2(x0 + w * 0.667, top + fh + 7), Vector2(x0 + w * 0.5, top + fh),
+				Vector2(x0 + w * 0.333, top + fh + 7), Vector2(x0 + w * 0.167, top + fh), Vector2(x0, top + fh + 7)])
+		else:
+			pts = PackedVector2Array([Vector2(x0, top), Vector2(x0 + w, top), Vector2(x0 + w, top + fh + 6),
+				Vector2(x0 + w * 0.5, top + fh - 2), Vector2(x0, top + fh + 6)])
 		if sel:
 			var glow := PackedVector2Array()
 			for p in pts:
-				glow.append((p - Vector2(16, 20)) * 1.22 + Vector2(16, 20))
+				glow.append((p - Vector2(16, 24)) * 1.22 + Vector2(16, 24))
 			draw_colored_polygon(glow, Color(Style.GOLD_BRIGHT, 0.45))
 		draw_colored_polygon(pts, fc.darkened(0.1))
-		draw_colored_polygon(PackedVector2Array([pts[0], pts[1], Vector2(x0 + w, top + 9), Vector2(x0, top + 9)]), Color(1, 1, 1, 0.10))
+		draw_colored_polygon(PackedVector2Array([pts[0], pts[1], Vector2(x0 + w, top + 8), Vector2(x0, top + 8)]), Color(1, 1, 1, 0.10))
+		if islamic:
+			# a band of brass at the head of the banner
+			draw_rect(Rect2(x0, top + 3, w, 1.5), Color(metal, 0.85))
 		var outline := pts.duplicate()
 		outline.append(pts[0])
-		var bc := Style.GOLD_BRIGHT if sel else (Color(1, 1, 1, 0.95) if hovered else Color(Style.GOLD, 0.9))
+		var bc := Style.GOLD_BRIGHT if sel else (Color(1, 1, 1, 0.95) if hovered else Color(metal, 0.9))
 		draw_polyline(outline, bc, 2.0 if sel else 1.2, true)
+		# finial
+		if islamic:
+			draw_colored_polygon(PackedVector2Array([Vector2(16, top - 11), Vector2(18.6, top - 5), Vector2(16, top - 2.5), Vector2(13.4, top - 5)]), metal)
+			draw_circle(Vector2(16, top - 1.5), 1.8, metal)
+		else:
+			draw_line(Vector2(x0 - 1, top), Vector2(x0 + w + 1, top), Color(0.12, 0.08, 0.05), 2.0)
+			draw_rect(Rect2(15, top - 10, 2, 8), metal)
+			draw_rect(Rect2(12.5, top - 7.5, 7, 2), metal)
 		# glyph
 		var gf := Style.font(&"symbols")
-		draw_string(gf, Vector2(x0, top + 22), glyph, HORIZONTAL_ALIGNMENT_CENTER, w, 17, Color(Style.PARCHMENT, 0.95))
+		draw_string(gf, Vector2(x0, top + 20), glyph, HORIZONTAL_ALIGNMENT_CENTER, w, 17, Color(Style.PARCHMENT, 0.95))
 		# strength bar
-		var by := top + fh + 9.0
+		var by := top + fh + 10.0
 		draw_rect(Rect2(x0 - 1, by - 1, w + 2, 6), Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(x0, by, w * clampf(strength, 0, 1), 4), Style.BAD.lerp(Style.GOOD, clampf(strength * 1.3 - 0.2, 0, 1)))
 		if r.engaged:

@@ -9,6 +9,7 @@ extends RefCounted
 ## parties and Game returns to the campaign scene, which applies the result.
 ## Battle faction 0 is always the player's side.
 
+const MILITIA_UNIT := {&"crusader": &"Spearmen", &"sultanate": &"Ahdath"}
 const SCENE := "res://Campaign.tscn"
 const RETINUE := {&"crusader": &"DukesLances", &"sultanate": &"EmirsAskar"}
 const RULER_RETINUE := {&"crusader": &"KingsRetinue", &"sultanate": &"SultansHalqa"}
@@ -67,6 +68,9 @@ static func battle_for(enc: Dictionary, mode: StringName) -> BattleSetup:
 	s.weather = StringName(st.user.get("weather", &"clear"))
 	var parties := sides_of(enc)
 	var spawned := [{}, {}]
+	var garrison := {}        # town side: garrison men per unit (+ militia under MILITIA_UNIT)
+	var militia := [&"", 0]
+	var town_side := -1
 	s.sides = []
 	for i in 2:
 		var culture := _side_culture(st, parties[i], town if i == 1 else null)
@@ -89,8 +93,17 @@ static func battle_for(enc: Dictionary, mode: StringName) -> BattleSetup:
 					army.append({"unit": ret, "count": 1})
 		# the defending fief's garrison and militia fight in sieges (and battles at its gates)
 		if town and town.is_fief() and _is_town_side(st, parties[i], town, i):
+			town_side = i
 			for t in town.garrison:
-				men[t.unit] = int(men.get(t.unit, 0)) + int(t.count)
+				var gn := int(t.count) - int(t.get("wounded", 0))
+				if gn > 0:
+					men[t.unit] = int(men.get(t.unit, 0)) + gn
+					garrison[t.unit] = int(garrison.get(t.unit, 0)) + gn
+			# the townsmen man the walls too
+			if town.militia > 0:
+				var mu: StringName = MILITIA_UNIT.get(town.culture, &"Spearmen")
+				men[mu] = int(men.get(mu, 0)) + town.militia
+				militia = [mu, town.militia]
 			side["siege_role"] = &"defender"
 		elif mode == &"siege":
 			side["siege_role"] = &"attacker"
@@ -103,7 +116,7 @@ static func battle_for(enc: Dictionary, mode: StringName) -> BattleSetup:
 			side["resources"] = _war_chest(st, parties[i], i == 0)
 		s.sides.append(side)
 	s.campaign_ref = {"encounter": enc, "parties": parties, "men": spawned, "mode": mode,
-		"town": town.id if town else -1}
+		"town": town.id if town else -1, "town_side": town_side, "garrison": garrison, "militia": militia}
 	return s
 
 
@@ -205,6 +218,30 @@ static func collect(winner: int) -> Dictionary:
 				var extra := int(alive[i][u]) - int(men.get(u, 0))
 				if extra > 0 and not Defs.unit(u).get("hero", false) and Defs.unit(u).get("role", &"") != &"siege":
 					left.append({"party": ref.parties[i][0], "unit": u, "count": extra, "wounded": 0})
+	# the town's garrison and militia share their unit's survival rate
+	var ts := int(ref.get("town_side", -1))
+	if ts >= 0:
+		var men_t: Dictionary = ref.men[ts]
+		var ratio_of := func(u: StringName) -> float:
+			return clampf(float(alive[ts].get(u, 0)) / maxf(1.0, float(men_t.get(u, 0))), 0.0, 1.0)
+		var town_won: bool = (player_side if ts == 0 else 1 - player_side) == int(res.winner)
+		var gl := []
+		var gar: Dictionary = ref.get("garrison", {})
+		var town_s := st.settlement(int(ref.get("town", -1))) if st else null
+		for u in gar:
+			var h := int(gar[u])
+			var surv := int(round(h * ratio_of.call(u)))
+			var wnd := int(round((h - surv) * (0.45 if town_won else 0.25)))
+			var w0 := 0
+			if town_s:
+				for t in town_s.garrison:
+					if t.unit == u:
+						w0 += int(t.get("wounded", 0))
+			gl.append({"unit": u, "count": surv + wnd + w0, "wounded": wnd + w0})
+		res["garrison_left"] = gl
+		var mil: Array = ref.get("militia", [&"", 0])
+		if int(mil[1]) > 0:
+			res["militia_left"] = int(round(int(mil[1]) * ratio_of.call(mil[0])))
 	# a stormed town changes hands; a lord whose retinue was cut down is taken or wounded
 	res["captured_town"] = ref.get("mode", &"") == &"siege" and res.winner == 0 and int(ref.get("town", -1)) >= 0
 	for i in 2:

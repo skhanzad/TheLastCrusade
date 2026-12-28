@@ -34,6 +34,14 @@ static func _setup_from_args() -> BattleSetup:
 		s.time_of_day = float(Game.arg("time"))
 	if Game.flag("nogore"):
 		s.gore = false
+	if Game.args.has("side"):
+		# --side crusader|sultanate|0|1: which side the player commands
+		var want := String(Game.arg("side"))
+		for i in s.sides.size():
+			var sd: Dictionary = s.sides[i]
+			var mine := want == str(i) or want == String(sd.get("culture", &""))
+			sd["player"] = mine
+			sd["ai"] = not mine
 	return s
 
 
