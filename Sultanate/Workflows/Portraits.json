@@ -1,0 +1,350 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Faris.png"
+    }
+  },
+  "2": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 340,
+      "y": 112
+    }
+  },
+  "3": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "2",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Faris"
+    }
+  },
+  "4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Spearguard.png"
+    }
+  },
+  "5": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "4",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 374,
+      "y": 131
+    }
+  },
+  "6": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "5",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Spearguard"
+    }
+  },
+  "7": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_MaceGuard.png"
+    }
+  },
+  "8": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "7",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 347,
+      "y": 133
+    }
+  },
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "8",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/AxeGuard"
+    }
+  },
+  "10": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Sultan.png"
+    }
+  },
+  "11": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "10",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 340,
+      "y": 83
+    }
+  },
+  "12": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "11",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Sultan"
+    }
+  },
+  "13": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Emir.png"
+    }
+  },
+  "14": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "13",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 327,
+      "y": 67
+    }
+  },
+  "15": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "14",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Emir"
+    }
+  },
+  "16": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Wali.png"
+    }
+  },
+  "17": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "16",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 340,
+      "y": 79
+    }
+  },
+  "18": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "17",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Wali"
+    }
+  },
+  "19": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Grower.png"
+    }
+  },
+  "20": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "19",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 344,
+      "y": 46
+    }
+  },
+  "21": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "20",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Grower"
+    }
+  },
+  "22": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Weaver.png"
+    }
+  },
+  "23": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "22",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 339,
+      "y": 61
+    }
+  },
+  "24": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "23",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Weaver"
+    }
+  },
+  "25": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Scribe.png"
+    }
+  },
+  "26": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "25",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 357,
+      "y": 67
+    }
+  },
+  "27": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "26",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Scribe"
+    }
+  },
+  "28": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Qadi.png"
+    }
+  },
+  "29": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "28",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 348,
+      "y": 69
+    }
+  },
+  "30": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "29",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Qadi"
+    }
+  },
+  "31": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_Bowman.png"
+    }
+  },
+  "32": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "31",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 328,
+      "y": 132
+    }
+  },
+  "33": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "32",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/Bowman"
+    }
+  },
+  "34": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "TLC_S_AlamBearer.png"
+    }
+  },
+  "35": {
+    "class_type": "ImageCrop",
+    "inputs": {
+      "image": [
+        "34",
+        0
+      ],
+      "width": 256,
+      "height": 256,
+      "x": 416,
+      "y": 227
+    }
+  },
+  "36": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "35",
+        0
+      ],
+      "filename_prefix": "TheLastCrusade/Sultanate/Portraits/AlamBearer"
+    }
+  }
+}

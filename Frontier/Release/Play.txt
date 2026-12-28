@@ -1,0 +1,24 @@
+﻿THE LAST CRUSADE  /  HOLD THE PASS
+Windows x64 prototype
+
+Keep TheLastCrusade.exe and TheLastCrusade.pck together.
+Double-click TheLastCrusade.exe to play. No editor is required.
+
+Hold the gate through three assaults. Start each wave with Space.
+The guard fights automatically. Aim ahead of moving enemies.
+Rams and towers do heavy damage. Concentrate fire on them first.
+
+1  Ballista     2  Mangonel     3  Trebuchet
+Left click fires. Right click cycles weapons. Each reloads independently.
+4  Call an axeman for 35 supplies
+5  Repair up to 139 gate health for 45 supplies
+6  View the next animal between waves
+7  Preview idle, walk and horse trot in place
+F  Return to the gate
+WASD or middle drag pans the camera. Scroll to zoom.
+P, Escape or H opens the pause and controls panel. M toggles sound.
+While paused, R restarts the mission and Q quits.
+After victory or defeat, Space returns to the fort.
+
+Built with Godot Engine 4.8. Engine license at https://godotengine.org/license/
+

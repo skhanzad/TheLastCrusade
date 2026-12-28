@@ -1,0 +1,919 @@
+extends Node3D
+## Trees, shrubs, rocks, resource nodes (wood/stone/gold/berries) and GPU grass.
+## Items live in 256 m blocks of MultiMeshInstance3Ds (near/far LOD by visibility range).
+## Every tree is a wood ResourceNode; start kits are mirrored for fairness.
+
+const PM = preload("res://world/veg/plant_meshes.gd")
+const Gen = preload("res://world/gen/terrain_gen.gd")
+const FOLIAGE = preload("res://world/shaders/foliage.gdshader")
+const GRASS = preload("res://world/shaders/grass.gdshader")
+const BLOCK := 256.0
+
+## species: mesh variants, LOD ranges, resource
+enum { OLIVE, CYPRESS, PALM, SHRUB, DRYSHRUB, BERRY, ROCK, STONE, GOLD, REED }
+
+var world
+var gen: Gen
+var quality := 2
+var species := {}            ## id -> {near: Array[Mesh], far: Array[Mesh], near_end, far_end, shadow}
+var blocks := {}             ## key "sp:lod:mesh:bx:bz" -> MultiMeshInstance3D
+# item arrays
+var it_pos := PackedVector3Array()
+var it_sp := PackedInt32Array()
+var it_var := PackedInt32Array()
+var it_rot := PackedFloat32Array()
+var it_scale := PackedFloat32Array()
+var it_block := []           ## per item: [[block key, slot], ...] one per LOD
+var it_alive := PackedByteArray()
+var it_node := []            ## ResourceNode or null
+var _grid := {}              ## Vector2i(32 m cell) -> PackedInt32Array of items
+var _node_item := {}         ## ResourceNode.id -> item index
+var _rng := RandomNumberGenerator.new()
+var _next_id := 500000
+var grass: MultiMeshInstance3D
+var grass_mat: ShaderMaterial
+var clear_img: Image
+var clear_tex: ImageTexture
+var _clear_dirty := false
+var counts := {}
+var has_reeds := false
+
+
+func build(p_world) -> void:
+	name = "Vegetation"
+	world = p_world
+	gen = world.gen
+	quality = world.quality
+	_rng.seed = gen.seed * 7919 + 13
+	var t0 := Time.get_ticks_msec()
+	_make_species()
+	var t1 := Time.get_ticks_msec()
+	_start_kits()
+	_contested()
+	await get_tree().process_frame
+	_scatter()
+	var t2 := Time.get_ticks_msec()
+	_build_blocks()
+	_make_grass()
+	print("WORLD veg: species %d ms, place %d ms, blocks %d ms, items=%d counts=%s nodes=%d" % [
+		t1 - t0, t2 - t1, Time.get_ticks_msec() - t2, it_pos.size(), counts, Game.resource_nodes.size()])
+
+
+# -----------------------------------------------------------------------------
+# species & materials
+# -----------------------------------------------------------------------------
+func _mat(color: Color, sway: float, sway_h: float, soft := false, center := Vector3.ZERO, tex: Texture2D = null, cut := 0.0, rough := 0.85, transl := 0.3) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = FOLIAGE
+	m.set_shader_parameter("albedo", color)
+	m.set_shader_parameter("sway", sway)
+	m.set_shader_parameter("sway_height", sway_h)
+	m.set_shader_parameter("soft_normals", soft)
+	m.set_shader_parameter("canopy_center", center)
+	m.set_shader_parameter("roughness", rough)
+	m.set_shader_parameter("translucency", transl)
+	m.set_shader_parameter("flutter", 0.02 if soft else 0.0)
+	if tex:
+		m.set_shader_parameter("albedo_tex", tex)
+		m.set_shader_parameter("use_tex", true)
+	m.set_shader_parameter("alpha_cut", cut)
+	return m
+
+
+func _with_mat(mesh: Mesh, mat: Material) -> Mesh:
+	for s in mesh.get_surface_count():
+		mesh.surface_set_material(s, mat)
+	return mesh
+
+
+func _asset_mesh(path: String, sway: float, sway_h: float, scale := 1.0) -> Mesh:
+	## All MeshInstance3Ds of a GLB merged (optionally scaled), materials converted to the wind shader.
+	if not ResourceLoader.exists(path):
+		return null
+	var ps: PackedScene = load(path)
+	if ps == null:
+		return null
+	var root := ps.instantiate()
+	var found: Array = root.find_children("*", "MeshInstance3D", true, false)
+	var out: ArrayMesh = null
+	if found.size() > 0:
+		out = ArrayMesh.new()
+	for mi: MeshInstance3D in found:
+		var src: Mesh = mi.mesh
+		if src == null:
+			continue
+		# transform relative to the scene root (nodes are not in the tree)
+		var xf: Transform3D = mi.transform
+		var par := mi.get_parent()
+		while par and par != root:
+			if par is Node3D:
+				xf = (par as Node3D).transform * xf
+			par = par.get_parent()
+		if scale != 1.0:
+			xf = Transform3D(Basis().scaled(Vector3.ONE * scale), Vector3.ZERO) * xf
+		for s in src.get_surface_count():
+			var arr := src.surface_get_arrays(s)
+			if xf != Transform3D.IDENTITY:
+				var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				for k in v.size():
+					v[k] = xf * v[k]
+				arr[Mesh.ARRAY_VERTEX] = v
+				if arr[Mesh.ARRAY_NORMAL] != null:
+					var nn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+					for k in nn.size():
+						nn[k] = (xf.basis * nn[k]).normalized()
+					arr[Mesh.ARRAY_NORMAL] = nn
+				arr[Mesh.ARRAY_TANGENT] = null
+			arr[Mesh.ARRAY_BONES] = null
+			arr[Mesh.ARRAY_WEIGHTS] = null
+			var si := out.get_surface_count()
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			var sm := src.surface_get_material(s)
+			if mi.get_surface_override_material(s):
+				sm = mi.get_surface_override_material(s)
+			var col := Color.WHITE
+			var tex: Texture2D = null
+			var cut := 0.0
+			if sm is StandardMaterial3D:
+				col = sm.albedo_color
+				tex = sm.albedo_texture
+				if sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+					cut = sm.alpha_scissor_threshold
+				elif sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					cut = 0.5
+			out.surface_set_material(si, _mat(col, sway, sway_h, false, Vector3.ZERO, tex, cut, 0.85, 0.25 if tex == null else 0.15))
+	root.free()
+	return out
+
+
+func _lods(levels: Array, shadow: bool) -> Dictionary:
+	## levels: [[meshes: Array, end: float], ...] (begin = previous end)
+	var out := []
+	for l in levels:
+		out.append({"m": l[0], "end": float(l[1])})
+	return {"lods": out, "shadow": shadow}
+
+
+func _card_mat(tex: Texture2D, sway: float, sway_h: float, transl := 0.3, rough := 0.85) -> ShaderMaterial:
+	## Alpha-tested leaf cards: outward crown normals light both faces (no dark undersides
+	## when cards are seen from above), low specular so they never read as wet/plastic.
+	var m := _mat(Color.WHITE, sway, sway_h, false, Vector3.ZERO, tex, 0.4, rough, transl)
+	m.set_shader_parameter("two_sided_normal", true)
+	m.set_shader_parameter("specular", 0.18)
+	return m
+
+
+func _blob_mat(tex: Texture2D, center: Vector3, sway_h: float) -> ShaderMaterial:
+	## Far canopy blobs: the leaf texture (opaque, spherical UVs) breaks up the smooth lump
+	## so bushes don't read as boulders; vertex colours carry only shading.
+	var m := _mat(Color.WHITE, 0.03, sway_h, true, center, tex, 0.0, 0.95, 0.25)
+	m.set_shader_parameter("specular", 0.12)
+	return m
+
+
+func _make_species() -> void:
+	var leaf_center := Vector3(0, 3.2, 0)
+	var olive_m := _mat(Color.WHITE, 0.025, 4.5, true, leaf_center, null, 0.0, 0.8, 0.22)
+	var olive_tex := PM.leaf_texture(gen.seed + 11, Color(0.24, 0.29, 0.18), Color(0.52, 0.56, 0.44), 6.5, 1.6, 420, 128)
+	var olive_leaf := _card_mat(olive_tex, 0.025, 4.5, 0.3, 0.75)
+	var bark_m := _mat(Color.WHITE, 0.025, 4.5, false)
+	var oliv_cards: Array = []
+	var oliv_near: Array = []
+	var oliv_far: Array = []
+	var gen_olives := _generated("tree", "Olive")
+	# variants per LOD are draw calls per block: 3 for the nearest procedural LOD, 2 beyond
+	for v in 3:
+		if v < 2 or gen_olives.is_empty():
+			var mc := PM.olive_cards(gen.seed + v * 31)
+			mc.surface_set_material(0, bark_m)
+			mc.surface_set_material(1, olive_leaf)
+			oliv_cards.append(mc)
+		if v < 2:
+			oliv_near.append(_with_mat(PM.olive(gen.seed + v * 31, 0), olive_m))
+			oliv_far.append(_with_mat(PM.olive(gen.seed + v * 31, 1), olive_m))
+	if gen_olives.size() > 0:
+		species[OLIVE] = _lods([[gen_olives, 110.0], [oliv_cards, 330.0], [oliv_far, 2600.0]], true)
+	else:
+		species[OLIVE] = _lods([[oliv_cards, 140.0], [oliv_near, 330.0], [oliv_far, 2600.0]], true)
+	# Mediterranean cypress: dark but readable green, tidy spindle
+	var cyp_far_m := _mat(Color.WHITE, 0.02, 9.0, true, Vector3(0, 5, 0), null, 0.0, 0.85, 0.2)
+	var cyp_tex := PM.leaf_texture(gen.seed + 14, Color(0.12, 0.19, 0.09), Color(0.3, 0.39, 0.2), 3.4, 1.7, 760, 128)
+	var cyp_leaf := _card_mat(cyp_tex, 0.012, 10.0, 0.25, 0.85)
+	var cyp_bark := _mat(Color.WHITE, 0.012, 10.0, false)
+	var cyp_near: Array = []
+	for v in 3:
+		var cm := PM.cypress_cards(gen.seed + 50 + v)
+		cm.surface_set_material(0, cyp_bark)
+		cm.surface_set_material(1, cyp_leaf)
+		cyp_near.append(cm)
+	var cyp_far := _with_mat(PM.cypress_far(gen.seed + 5), cyp_far_m)
+	species[CYPRESS] = _lods([[cyp_near, 260.0], [[cyp_far], 2600.0]], true)
+	# palms: generated date palms where the content agent made them (coast/river/desert)
+	var palm_far := _with_mat(PM.palm_far(gen.seed + 9), _mat(Color.WHITE, 0.02, 9.0, false))
+	var palms := _generated("tree", "DatePalm", 0.02, 9.0)
+	if palms.is_empty():
+		var palm: Mesh = _asset_mesh("res://assets/props/Palm.glb", 0.02, 9.0)
+		palms = [palm if palm else palm_far]
+	species[PALM] = _lods([[palms, 220.0], [[palm_far], 2600.0]], true)
+	# shrubs: leaf cards (or generated shrubs) near, leaf-textured blobs far
+	var shrub_tex := PM.leaf_texture(gen.seed + 12, Color(0.18, 0.24, 0.11), Color(0.42, 0.48, 0.28), 4.5, 2.2, 380, 128)
+	var dry_tex := PM.leaf_texture(gen.seed + 13, Color(0.32, 0.3, 0.2), Color(0.64, 0.6, 0.44), 4.0, 1.8, 380, 128)
+	var berry_tex := PM.leaf_texture(gen.seed + 15, Color(0.14, 0.22, 0.09), Color(0.36, 0.46, 0.22), 4.0, 2.4, 420, 128)
+	var shrub_leaf := _card_mat(shrub_tex, 0.03, 1.2, 0.3, 0.9)
+	var dry_leaf := _card_mat(dry_tex, 0.03, 1.2, 0.3, 0.9)
+	var berry_leaf := _card_mat(berry_tex, 0.03, 1.2, 0.3, 0.9)
+	var shrub_far := _blob_mat(shrub_tex, Vector3(0, 0.3, 0), 1.2)
+	var dry_far := _blob_mat(dry_tex, Vector3(0, 0.3, 0), 1.2)
+	dry_far.set_shader_parameter("albedo", Color(0.78, 0.8, 0.74))   # sage-grey, not hay
+	var berry_far := _blob_mat(berry_tex, Vector3(0, 0.3, 0), 1.2)
+	var fruit_m := _mat(Color.WHITE, 0.03, 1.2, false, Vector3.ZERO, null, 0.0, 0.45, 0.4)
+	var shr_c: Array = []
+	var dry_c: Array = []
+	var shr: Array = []
+	var dry: Array = []
+	for v in 3:
+		shr_c.append(_with_mat(PM.shrub_cards(gen.seed + 100 + v), shrub_leaf))
+		dry_c.append(_with_mat(PM.shrub_cards(gen.seed + 200 + v), dry_leaf))
+		if v < 2:
+			shr.append(_with_mat(PM.shrub(gen.seed + 100 + v, false, false, true), shrub_far))
+			dry.append(_with_mat(PM.shrub(gen.seed + 200 + v, false, true, true), dry_far))
+	var gen_shrubs := _generated("shrub", "Shrub", 0.03, 1.2)
+	if gen_shrubs.size() > 0:
+		shr_c = gen_shrubs
+	species[SHRUB] = _lods([[shr_c, 90.0], [shr, 520.0]], false)
+	species[DRYSHRUB] = _lods([[dry_c, 90.0], [dry, 520.0]], false)
+	# berry bushes (food): leafy cards hung with fruit near, fruit-studded blob far
+	var bn := PM.berry_cards(gen.seed + 300)
+	bn.surface_set_material(0, berry_leaf)
+	bn.surface_set_material(1, fruit_m)
+	var bf := PM.shrub(gen.seed + 300, true, false, true)
+	bf.surface_set_material(0, berry_far)
+	bf.surface_set_material(1, fruit_m)
+	species[BERRY] = _lods([[[bn], 80.0], [[bf], 900.0]], true)
+	# rocks: generated desert boulders near, matching low-poly lumps far
+	var rocks_near: Array = []
+	var rocks_far: Array = []
+	for b in [["DesertBoulder_A", 1.15], ["DesertBoulder_B", 1.6]]:
+		var bp := "res://assets/generated/props/%s.glb" % b[0]
+		var bm: Mesh = _asset_mesh(bp, 0.0, 1.0, float(b[1]))
+		if bm == null:
+			continue
+		var sm: ShaderMaterial = bm.surface_get_material(0)
+		var tint := Color(0.72, 0.69, 0.65)   # the generated boulders are bright; sit them into the ground
+		sm.set_shader_parameter("albedo", tint)
+		sm.set_shader_parameter("specular", 0.2)
+		sm.set_shader_parameter("roughness", 0.95)
+		rocks_near.append(bm)
+		var ab := bm.get_aabb()
+		# texture average is sRGB; the foliage shader multiplies vertex colour in linear space
+		var avg := _tex_avg(sm.get_shader_parameter("albedo_tex"), Color(0.66, 0.6, 0.52))
+		var lum := avg.get_luminance()
+		avg = avg.lerp(Color(lum, lum, lum), 0.5)   # far stand-ins: the atlas average runs warm
+		var col := (avg * tint * 0.85).srgb_to_linear()
+		if rocks_far.is_empty():   # one far stand-in serves both boulders (half the draw calls)
+			var far := PM.boulder(gen.seed + 400, ab, col)
+			rocks_far.append(_with_mat(far, _mat(Color.WHITE, 0.0, 1.0, false, Vector3.ZERO, null, 0.0, 0.95, 0.0)))
+	if rocks_near.is_empty():
+		var rock: Mesh = _asset_mesh("res://assets/props/Rock.glb", 0.0, 1.0)
+		if rock:
+			for si in rock.get_surface_count():
+				var rm: ShaderMaterial = rock.surface_get_material(si)
+				if rm:
+					rm.set_shader_parameter("albedo", Color(0.8, 0.76, 0.7))
+		var rock_far := _with_mat(PM.outcrop(gen.seed + 400, 0.8, Color(0.62, 0.6, 0.56), 2), _mat(Color.WHITE, 0.0, 1.0))
+		rocks_near = [rock if rock else rock_far]
+		rocks_far = [rock_far]
+	species[ROCK] = _lods([[rocks_near, 200.0], [rocks_far, 650.0]], true)
+	species[STONE] = _lods([[rocks_near, 260.0], [rocks_far, 2600.0]], true)
+	species[GOLD] = _lods([[[_gold_mesh()], 2600.0]], true)
+	# reeds along river banks (decoration, no resource)
+	var reeds := _generated("shrub", "Reeds", 0.05, 2.0, true)
+	species[REED] = _lods([[reeds if not reeds.is_empty() else [_with_mat(PM.grass_tuft(gen.seed + 600), shrub_leaf)], 130.0]], false)
+	has_reeds = not reeds.is_empty()
+
+
+func _tex_avg(tex: Texture2D, fallback: Color) -> Color:
+	## Average colour of a texture (its 1x1 mip), for far LOD stand-ins.
+	if tex == null:
+		return fallback
+	var img := tex.get_image()
+	if img == null:
+		return fallback
+	if img.is_compressed():
+		img.decompress()
+	if not img.has_mipmaps():
+		img.resize(64, 64, Image.INTERPOLATE_BILINEAR)
+		img.generate_mipmaps()
+	img.convert(Image.FORMAT_RGBA8)
+	var d := img.get_data()
+	var o := img.get_mipmap_offset(img.get_mipmap_count())
+	return Color8(d[o], d[o + 1], d[o + 2])
+
+
+func _generated(category: String, prefix: String, sway := 0.02, sway_h := 5.0, any_biome := false) -> Array:
+	## Meshes from the content agent's generated props (assets/generated/props/manifest.json).
+	var out: Array = []
+	var mp := "res://assets/generated/props/manifest.json"
+	if not FileAccess.file_exists(mp):
+		return out
+	var d = JSON.parse_string(FileAccess.get_file_as_string(mp))
+	if not d is Dictionary:
+		return out
+	for key in d:
+		var e = d[key]
+		if not e is Dictionary or String(e.get("category", "")) != category or not String(key).begins_with(prefix):
+			continue
+		var biomes: Array = e.get("biomes", [])
+		if not any_biome and not biomes.is_empty() and not String(gen.biome) in biomes:
+			continue
+		var m := _asset_mesh("res://assets/generated/props/" + String(e.get("file", "")), sway, sway_h)
+		if m:
+			out.append(m)
+	return out
+
+
+func _gold_mesh() -> Mesh:
+	## Dark host rock with gold-flecked quartz seams (second surface is metallic).
+	var rock := PM.outcrop(gen.seed + 500, 1.0, Color(0.36, 0.32, 0.28), 3)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = gen.seed + 501
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 60:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.2, 1.4)
+		var c := Vector3(cos(a) * r, rng.randf_range(0.2, 1.1), sin(a) * r)
+		var s := rng.randf_range(0.06, 0.16)
+		PM._blob(st, c, Vector3(s, s * 0.7, s), Color(1, 0.8, 0.3), rng, 2, 4, 0.1, 0.9)
+	st.index()
+	var arr := st.commit_to_arrays()
+	rock.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	rock.surface_set_material(0, _mat(Color.WHITE, 0.0, 1.0, false))
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(1.0, 0.76, 0.3)
+	gm.metallic = 1.0
+	gm.roughness = 0.28
+	gm.emission_enabled = true
+	gm.emission = Color(0.35, 0.22, 0.05)
+	gm.emission_energy_multiplier = 0.4
+	rock.surface_set_material(1, gm)
+	return rock
+
+
+# -----------------------------------------------------------------------------
+# placement helpers
+# -----------------------------------------------------------------------------
+func _ok(p: Vector2, max_slope := 0.38, allow_road := false) -> bool:
+	if absf(p.x) > gen.half - 12.0 or absf(p.y) > gen.half - 12.0:
+		return false
+	var k: int = gen.ctl_index(p.x, p.y)
+	if gen.wmask[k] != 0:
+		return false
+	if not allow_road and gen.ctl_a[k * 4] > 60:
+		return false
+	if world.slope(p.x, p.y) > max_slope:
+		return false
+	if world._bridge_at(p.x, p.y) >= 0:
+		return false
+	if world.life and world.life.blocks(Vector3(p.x, 0, p.y), Vector2(3, 3), 0.0):
+		return false
+	return true
+
+
+func _near_items(p: Vector2, r: float) -> bool:
+	var c := Vector2i(floori(p.x / 32.0), floori(p.y / 32.0))
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var arr = _grid.get(c + Vector2i(dx, dz))
+			if arr == null:
+				continue
+			for i in arr:
+				if it_alive[i] and Vector2(it_pos[i].x, it_pos[i].z).distance_squared_to(p) < r * r:
+					return true
+	return false
+
+
+func _add(sp: int, p: Vector2, scale := 1.0, kind: StringName = &"", amount := 0.0, radius := 1.0, source: StringName = &"") -> int:
+	var i := it_pos.size()
+	var y: float = gen.height_at(p.x, p.y)
+	it_pos.append(Vector3(p.x, y, p.y))
+	it_sp.append(sp)
+	var nvar := 1
+	for l in species[sp].lods:
+		nvar = maxi(nvar, (l.m as Array).size())
+	it_var.append(_rng.randi() % nvar)
+	it_rot.append(_rng.randf() * TAU)
+	it_scale.append(scale)
+	it_block.append([])
+	it_alive.append(1)
+	var node: ResourceNode = null
+	if kind != &"":
+		node = ResourceNode.new()
+		_next_id += 1
+		node.id = _next_id
+		node.kind = kind
+		node.source = source
+		node.pos = Vector3(p.x, y, p.y)
+		node.radius = radius
+		node.amount = amount
+		node.max_amount = amount
+		node.user["world"] = true
+		Game.resource_nodes.append(node)
+		_node_item[node.id] = i
+	it_node.append(node)
+	var c := Vector2i(floori(p.x / 32.0), floori(p.y / 32.0))
+	if not _grid.has(c):
+		_grid[c] = PackedInt32Array()
+	_grid[c].append(i)
+	counts[sp] = int(counts.get(sp, 0)) + 1
+	return i
+
+
+func _tree_sp_for(p: Vector2) -> int:
+	var k: int = gen.ctl_index(p.x, p.y)
+	var wet: float = gen.ctl_a[k * 4 + 2] / 255.0
+	match gen.bid:
+		1:
+			return PALM
+		2:
+			return PALM if wet > 0.6 and _rng.randf() < 0.6 else (CYPRESS if _rng.randf() < 0.15 else OLIVE)
+		3:
+			return PALM if (gen.ctl_b[k * 4 + 2] > 60 or _rng.randf() < 0.25) else (CYPRESS if _rng.randf() < 0.15 else OLIVE)
+		_:
+			return CYPRESS if _rng.randf() < 0.18 else OLIVE
+
+
+func _grove(center: Vector2, count: int, spread: float, min_d: float, forced_sp := -1) -> int:
+	var n := 0
+	for t in count * 6:
+		if n >= count:
+			break
+		var a := _rng.randf() * TAU
+		var d := sqrt(_rng.randf()) * spread
+		var p := center + Vector2(cos(a), sin(a)) * d
+		if not _ok(p, 0.4) or _near_items(p, min_d):
+			continue
+		var sp := forced_sp if forced_sp >= 0 else _tree_sp_for(p)
+		var amount := 100.0 if sp == OLIVE else 120.0
+		_add(sp, p, _rng.randf_range(0.85, 1.2), &"wood", amount, 0.9 if sp != PALM else 0.7, &"tree")
+		n += 1
+	return n
+
+
+func _cluster(kind: StringName, center: Vector2, count: int, amount: float) -> int:
+	var n := 0
+	for t in count * 10:
+		if n >= count:
+			break
+		var a := _rng.randf() * TAU
+		var d := sqrt(_rng.randf()) * (5.0 + count * 1.6)
+		var p := center + Vector2(cos(a), sin(a)) * d
+		if not _ok(p, 0.45) or _near_items(p, 3.6):
+			continue
+		match kind:
+			&"stone":
+				_add(STONE, p, _rng.randf_range(1.7, 2.4), &"stone", amount, 1.6, &"rock")
+			&"gold":
+				_add(GOLD, p, _rng.randf_range(0.9, 1.15), &"gold", amount, 1.6, &"gold")
+			_:
+				_add(BERRY, p, _rng.randf_range(0.9, 1.15), &"food", amount, 1.1, &"berries")
+		n += 1
+	return n
+
+
+func _find_spot(target: Vector2, need: float) -> Vector2:
+	## Nearest point to `target` (spiral search) with a clear radius `need`.
+	for ring in 14:
+		var r := ring * 6.0
+		var steps := maxi(1, ring * 6)
+		for s in steps:
+			var a := TAU * s / steps + ring
+			var p := target + Vector2(cos(a), sin(a)) * r
+			if _area_ok(p, need):
+				return p
+	return Vector2.INF
+
+
+func _area_ok(p: Vector2, need: float) -> bool:
+	for k in 7:
+		var a := TAU * k / 7.0
+		var q := p + (Vector2(cos(a), sin(a)) * need * 0.7 if k > 0 else Vector2.ZERO)
+		if not _ok(q, 0.4):
+			return false
+	for s in gen.slots:
+		var sp: Vector3 = s.pos
+		if Vector2(sp.x, sp.z).distance_to(p) < 52.0 + need:
+			return false
+	return not _near_items(p, need * 0.6)
+
+
+# -----------------------------------------------------------------------------
+# fair start kits + contested resources
+# -----------------------------------------------------------------------------
+## angle 0 = towards the enemy; [kind, angle, dist, count, amount, clear radius]
+const KIT := [
+	[&"wood", 2.5, 98.0, 18, 0.0, 22.0],
+	[&"wood", -2.2, 122.0, 16, 0.0, 22.0],
+	[&"food", 0.9, 66.0, 6, 125.0, 9.0],
+	[&"stone", 1.75, 92.0, 4, 400.0, 10.0],
+	[&"gold", -1.45, 96.0, 4, 700.0, 10.0],
+	[&"wood", 0.4, 150.0, 12, 0.0, 20.0],
+	[&"stone", -2.85, 160.0, 3, 400.0, 10.0],
+	[&"gold", 2.95, 165.0, 3, 700.0, 10.0],
+]
+
+
+func _start_kits() -> void:
+	var a: Vector3 = gen.slots[0].pos
+	var b: Vector3 = gen.slots[1].pos
+	var to_b := Vector2(b.x - a.x, b.z - a.z).normalized()
+	for e in KIT:
+		var kind: StringName = e[0]
+		var ang: float = e[1]
+		var dist: float = e[2]
+		var cnt: int = e[3]
+		var amount: float = e[4]
+		var need: float = e[5]
+		# same relative spot for both sides (point symmetry); shift both until both fit
+		var spots: Array = []
+		for tries in 8:
+			var ang2 := ang + (tries % 2 * 2 - 1) * 0.18 * ceilf(tries / 2.0)
+			var pa := Vector2(a.x, a.z) + to_b.rotated(ang2) * dist
+			var pb := Vector2(b.x, b.z) + (-to_b).rotated(ang2) * dist
+			var qa := _find_spot(pa, need)
+			var qb := _find_spot(pb, need)
+			if qa != Vector2.INF and qb != Vector2.INF:
+				spots = [qa, qb]
+				break
+		if spots.is_empty():
+			push_warning("world: start kit %s at %.1f rad could not be placed" % [kind, ang])
+			continue
+		var got := []
+		for q in spots:
+			match kind:
+				&"wood":
+					got.append(_grove(q, cnt, need, 3.2))
+				_:
+					got.append(_cluster(kind, q, cnt, amount))
+		# equalise: if one side got fewer, top up the other side's deficit nearby
+		if got[0] != got[1]:
+			var lo := 0 if got[0] < got[1] else 1
+			var missing: int = absi(got[0] - got[1])
+			var q2: Vector2 = spots[lo]
+			for t in 3:
+				if missing <= 0:
+					break
+				var more := _grove(q2, missing, need * 1.6, 3.0) if kind == &"wood" else _cluster(kind, q2, missing, amount)
+				missing -= more
+
+
+func _contested() -> void:
+	## Rich gold and stone in the middle ground, point-symmetric about the centre.
+	var a: Vector3 = gen.slots[0].pos
+	var b: Vector3 = gen.slots[1].pos
+	var axis := Vector2(b.x - a.x, b.z - a.z).normalized()
+	var perp := Vector2(-axis.y, axis.x)
+	var picks := [[&"gold", perp * 150.0 + axis * 30.0, 5, 800.0], [&"stone", perp * -240.0 + axis * 60.0, 5, 600.0],
+		[&"wood", perp * 320.0 - axis * 40.0, 24, 0.0]]
+	if gen.size >= 1900.0:
+		picks.append([&"gold", perp * -420.0 - axis * 80.0, 4, 800.0])
+	for e in picks:
+		var off: Vector2 = e[1]
+		for side in [1.0, -1.0]:
+			var q := _find_spot(off * side, 14.0)
+			if q == Vector2.INF:
+				continue
+			if e[0] == &"wood":
+				_grove(q, e[2], 30.0, 3.4)
+			else:
+				_cluster(e[0], q, e[2], e[3])
+
+
+# -----------------------------------------------------------------------------
+# natural scatter
+# -----------------------------------------------------------------------------
+func _scatter() -> void:
+	var grove_n := FastNoiseLite.new()
+	grove_n.seed = gen.seed + 1234
+	grove_n.frequency = 0.006
+	grove_n.fractal_octaves = 3
+	var shrub_n := FastNoiseLite.new()
+	shrub_n.seed = gen.seed + 4321
+	shrub_n.frequency = 0.02
+	var cell := 7.0 if quality >= 2 else 9.0
+	var cnt := int(gen.size / cell)
+	var tree_density: float = [0.55, 0.05, 0.6, 0.45][gen.bid]
+	var shrub_density: float = [0.5, 0.12, 0.65, 0.45][gen.bid]
+	var bases: Array = []
+	for s in gen.slots:
+		bases.append(Vector2(s.pos.x, s.pos.z))
+	for j in cnt:
+		for i in cnt:
+			var p := Vector2(-gen.half + (i + _rng.randf()) * cell, -gen.half + (j + _rng.randf()) * cell)
+			var near_base := false
+			for bp in bases:
+				if (bp as Vector2).distance_squared_to(p) < 75.0 * 75.0:
+					near_base = true
+			if near_base:
+				continue
+			var k: int = gen.ctl_index(p.x, p.y)
+			if gen.wmask[k] != 0:
+				continue
+			var road: int = gen.ctl_a[k * 4]
+			if road > 40:
+				continue
+			var field: int = gen.ctl_a[k * 4 + 1]
+			var wet: float = gen.ctl_a[k * 4 + 2] / 255.0
+			var rock: float = gen.ctl_b[k * 4 + 1] / 255.0
+			var fert: float = gen.ctl_b[k * 4 + 3] / 255.0
+			var g := grove_n.get_noise_2d(p.x, p.y) * 0.5 + 0.5
+			# reeds: clumps along wet river banks (not on sandy beaches)
+			if has_reeds and wet > 0.9 and gen.ctl_b[k * 4 + 2] < 60 and _rng.randf() < 0.6:
+				for t in 3:
+					var q := p + Vector2(_rng.randf_range(-3.5, 3.5), _rng.randf_range(-3.5, 3.5))
+					if _ok(q, 0.6) and not _near_items(q, 1.8):
+						_add(REED, q, _rng.randf_range(0.75, 1.2))
+			var r := _rng.randf()
+			# trees: groves where the grove noise is high and the soil is decent
+			var tp := smoothstep(0.52, 0.78, g) * (0.25 + fert) * tree_density * (1.0 - rock)
+			if gen.bid == 1:
+				tp = smoothstep(0.55, 0.85, wet) * 0.9
+			elif gen.bid == 2:
+				tp = maxf(tp, smoothstep(0.6, 0.9, wet) * 0.6)
+			tp *= 1.0 - float(field) / 255.0
+			if r < tp * 0.55:
+				if _ok(p, 0.42) and not _near_items(p, 3.8):
+					var sp := _tree_sp_for(p)
+					_add(sp, p, _rng.randf_range(0.8, 1.25), &"wood", 100.0 if sp == OLIVE else 120.0, 0.9 if sp != PALM else 0.7, &"tree")
+				continue
+			# shrubs and rocks
+			var sn := shrub_n.get_noise_2d(p.x, p.y) * 0.5 + 0.5
+			var shp := smoothstep(0.35, 0.75, sn) * shrub_density * (1.0 - float(field) / 255.0)
+			if r < tp * 0.55 + shp * 0.5:
+				if _ok(p, 0.5) and not _near_items(p, 2.0):
+					var dry := wet < 0.35 or gen.bid == 1 or _rng.randf() < 0.3
+					_add(DRYSHRUB if dry else SHRUB, p + Vector2(_rng.randf_range(-2, 2), _rng.randf_range(-2, 2)), _rng.randf_range(0.6, 1.4))
+				continue
+			var rp := rock * 0.25 + (0.05 if gen.bid == 1 else 0.012)
+			if r > 1.0 - rp:
+				if _ok(p, 0.7, false) and not _near_items(p, 3.0):
+					_add(ROCK, p, _rng.randf_range(0.5, 1.8) * (1.4 if rock > 0.5 else 1.0))
+
+
+# -----------------------------------------------------------------------------
+# multimesh blocks
+# -----------------------------------------------------------------------------
+func _xf(i: int) -> Transform3D:
+	var s: float = it_scale[i]
+	var sp: int = it_sp[i]
+	var basis := Basis(Vector3.UP, it_rot[i]).scaled(Vector3(s, s * (1.0 if sp == ROCK or sp == STONE else _rng.randf_range(0.92, 1.1)), s))
+	var p: Vector3 = it_pos[i]
+	var sink := 0.25 if sp == ROCK or sp == STONE or sp == GOLD else 0.05
+	return Transform3D(basis, p - Vector3(0, sink * s, 0))
+
+
+func _build_blocks() -> void:
+	## One MultiMeshInstance3D per (species, LOD, mesh variant, block). LODs group
+	## their own variants, so far LODs with fewer meshes also need fewer draw calls.
+	var groups := {}
+	# dev: --wveg 3,4 draws only those species (diagnostics / screenshots)
+	var only := PackedInt32Array()
+	if Game.args.has("wveg"):
+		for s in Game.arg("wveg").split(","):
+			only.append(int(s))
+	var xfs: Array[Transform3D] = []
+	xfs.resize(it_pos.size())
+	for i in it_pos.size():
+		it_block[i] = []
+		if not only.is_empty() and not it_sp[i] in only:
+			continue
+		xfs[i] = _xf(i)
+		var sp: int = it_sp[i]
+		var lods: Array = species[sp].lods
+		for li in lods.size():
+			var bs := _block_size(lods[li].end)
+			var bx := floori((it_pos[i].x + gen.half) / bs)
+			var bz := floori((it_pos[i].z + gen.half) / bs)
+			var mv: int = it_var[i] % (lods[li].m as Array).size()
+			var key := "%d:%d:%d:%d:%d" % [sp, li, mv, bx, bz]
+			if not groups.has(key):
+				groups[key] = PackedInt32Array()
+			it_block[i].append([key, groups[key].size()])
+			groups[key].append(i)
+	for key in groups:
+		var items: PackedInt32Array = groups[key]
+		var parts: PackedStringArray = key.split(":")
+		var sp := int(parts[0])
+		var li := int(parts[1])
+		var mv := int(parts[2])
+		var def: Dictionary = species[sp]
+		var bs := _block_size(def.lods[li].end)
+		var center := Vector3(-gen.half + (int(parts[3]) + 0.5) * bs, 0.0, -gen.half + (int(parts[4]) + 0.5) * bs)
+		var begin: float = 0.0 if li == 0 else float(def.lods[li - 1].end)
+		var shadow: bool = def.shadow and (li < 2 or quality >= 2)
+		blocks[key] = _mm(def.lods[li].m[mv], items, xfs, center, begin, def.lods[li].end, shadow, bs * 0.7072 + 16.0)
+
+
+func _block_size(lod_end: float) -> float:
+	## Short-range LODs (heavy meshes) use small blocks so whole blocks of collapsed
+	## instances are rarely submitted; long-range LODs use big blocks for few draw calls.
+	if lod_end <= 130.0:
+		return 64.0
+	if lod_end <= 280.0:
+		return 128.0
+	return BLOCK
+
+
+func _mm(mesh: Mesh, items: PackedInt32Array, xfs: Array[Transform3D], center: Vector3, begin: float, end: float, shadow: bool, reach: float) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = items.size()
+	var buf := PackedFloat32Array()
+	buf.resize(items.size() * 16)
+	var o := 0
+	for i in items:
+		var xf: Transform3D = xfs[i]
+		xf.origin -= center
+		var b := xf.basis
+		buf[o] = b.x.x; buf[o + 1] = b.y.x; buf[o + 2] = b.z.x; buf[o + 3] = xf.origin.x
+		buf[o + 4] = b.x.y; buf[o + 5] = b.y.y; buf[o + 6] = b.z.y; buf[o + 7] = xf.origin.y
+		buf[o + 8] = b.x.z; buf[o + 9] = b.y.z; buf[o + 10] = b.z.z; buf[o + 11] = xf.origin.z
+		var tone := 0.88 + 0.24 * fposmod(sin(float(i) * 12.9898) * 43758.5453, 1.0)
+		buf[o + 12] = tone; buf[o + 13] = tone; buf[o + 14] = tone * 0.98; buf[o + 15] = 1.0
+		o += 16
+	mm.buffer = buf
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.position = center
+	# the node range only culls whole blocks (half-diagonal + crown slack); the exact
+	# per-instance switch is done in foliage.gdshader from `lod_range`
+	mmi.visibility_range_begin = maxf(0.0, begin - reach)
+	mmi.visibility_range_end = end + reach
+	mmi.set_instance_shader_parameter(&"lod_range", Vector2(begin, end))
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.layers = 1 << 3   # render layer 4: vegetation
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(mmi)
+	return mmi
+
+
+func _set_instance(i: int, xf: Transform3D, col := Color(-1, 0, 0)) -> void:
+	for e in it_block[i]:
+		var mmi: MultiMeshInstance3D = blocks.get(e[0])
+		if mmi == null:
+			continue
+		var local := xf
+		local.origin -= mmi.position
+		mmi.multimesh.set_instance_transform(int(e[1]), local)
+		if col.r >= 0.0:
+			mmi.multimesh.set_instance_color(int(e[1]), col)
+
+
+func _hide(i: int) -> void:
+	if not it_alive[i]:
+		return
+	it_alive[i] = 0
+	_set_instance(i, Transform3D(Basis().scaled(Vector3.ZERO), it_pos[i]))
+
+
+# -----------------------------------------------------------------------------
+# grass
+# -----------------------------------------------------------------------------
+func _make_grass() -> void:
+	clear_img = Image.create_empty(gen.m, gen.m, false, Image.FORMAT_L8)
+	clear_tex = ImageTexture.create_from_image(clear_img)
+	var grid: int = [0, 150, 200, 240][quality]
+	if grid == 0:
+		return
+	grass_mat = ShaderMaterial.new()
+	grass_mat.shader = GRASS
+	var r = world.render
+	grass_mat.set_shader_parameter("heightmap", r.hm_tex)
+	grass_mat.set_shader_parameter("ctl_a", r.ca_tex)
+	grass_mat.set_shader_parameter("ctl_b", r.cb_tex)
+	grass_mat.set_shader_parameter("clear_mask", clear_tex)
+	grass_mat.set_shader_parameter("map_half", gen.half)
+	grass_mat.set_shader_parameter("hm_size", float(gen.n))
+	grass_mat.set_shader_parameter("grid", grid)
+	grass_mat.set_shader_parameter("spacing", 0.62)
+	grass_mat.set_shader_parameter("radius", grid * 0.62 * 0.5)
+	grass_mat.set_shader_parameter("biome", gen.bid)
+	var mesh := PM.grass_tuft(gen.seed + 77)
+	mesh.surface_set_material(0, grass_mat)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = grid * grid
+	# a fresh MultiMesh buffer is all zeros (degenerate); the shader places instances itself
+	var ident := PackedFloat32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
+	var buf := PackedFloat32Array()
+	for k in grid * grid:
+		buf.append_array(ident)
+	mm.buffer = buf
+	grass = MultiMeshInstance3D.new()
+	grass.name = "Grass"
+	grass.multimesh = mm
+	grass.custom_aabb = AABB(Vector3(-1e5, -1e3, -1e5), Vector3(2e5, 2e3, 2e5))
+	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grass.layers = 1 << 3
+	add_child(grass)
+
+
+func set_quality(q: int) -> void:
+	quality = q
+	if grass:
+		grass.visible = q > 0
+
+
+func _process(_delta: float) -> void:
+	if grass:
+		# skip grass when the camera is high above the ground (RTS zoom)
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			var p := cam.global_position
+			grass.visible = quality > 0 and p.y - world.height(p.x, p.z) < 90.0
+	if _clear_dirty:
+		_clear_dirty = false
+		clear_tex.update(clear_img)
+
+
+# -----------------------------------------------------------------------------
+# world hooks
+# -----------------------------------------------------------------------------
+func _items_in(center: Vector3, radius: float) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var c0 := Vector2i(floori((center.x - radius) / 32.0), floori((center.z - radius) / 32.0))
+	var c1 := Vector2i(floori((center.x + radius) / 32.0), floori((center.z + radius) / 32.0))
+	for cz in range(c0.y, c1.y + 1):
+		for cx in range(c0.x, c1.x + 1):
+			var arr = _grid.get(Vector2i(cx, cz))
+			if arr == null:
+				continue
+			for i in arr:
+				if it_alive[i]:
+					var dx: float = it_pos[i].x - center.x
+					var dz: float = it_pos[i].z - center.z
+					if dx * dx + dz * dz <= radius * radius:
+						out.append(i)
+	return out
+
+
+func clear_area(center: Vector3, radius: float) -> void:
+	for i in _items_in(center, radius):
+		var node: ResourceNode = it_node[i]
+		if node and node.owner_faction >= 0:
+			continue
+		_hide(i)
+		if node:
+			node.alive = false
+			node.amount = 0.0
+			Game.resource_nodes.erase(node)
+	# grass
+	var r := radius + 1.0
+	var a0 := clampi(int((center.x - r + gen.half) / gen.CTL), 0, gen.m - 1)
+	var a1 := clampi(int((center.x + r + gen.half) / gen.CTL) + 1, 0, gen.m - 1)
+	var b0 := clampi(int((center.z - r + gen.half) / gen.CTL), 0, gen.m - 1)
+	var b1 := clampi(int((center.z + r + gen.half) / gen.CTL) + 1, 0, gen.m - 1)
+	for b in range(b0, b1 + 1):
+		for a in range(a0, a1 + 1):
+			var x := -gen.half + a * gen.CTL - center.x
+			var z := -gen.half + b * gen.CTL - center.z
+			if x * x + z * z <= r * r:
+				clear_img.set_pixel(a, b, Color(1, 1, 1))
+	_clear_dirty = true
+
+
+func burn_area(center: Vector3, radius: float) -> void:
+	for i in _items_in(center, radius * 1.2):
+		var sp: int = it_sp[i]
+		if sp in [ROCK, STONE, GOLD]:
+			continue
+		_set_instance(i, _xf_current(i), Color(0.13, 0.11, 0.1))
+		if sp in [SHRUB, DRYSHRUB, REED] and _rng.randf() < 0.6:
+			_hide(i)
+
+
+func _xf_current(i: int) -> Transform3D:
+	var s: float = it_scale[i]
+	var basis := Basis(Vector3.UP, it_rot[i]).scaled(Vector3(s, s, s))
+	return Transform3D(basis, it_pos[i] - Vector3(0, 0.05 * s, 0))
+
+
+func ground_changed(rect: Rect2) -> void:
+	var c := Vector3(rect.get_center().x, 0, rect.get_center().y)
+	for i in _items_in(c, rect.size.length() * 0.5):
+		var p: Vector3 = it_pos[i]
+		var y: float = gen.height_at(p.x, p.z)
+		if absf(y - p.y) > 0.02:
+			it_pos[i] = Vector3(p.x, y, p.z)
+			_set_instance(i, _xf_current(i))
+			if it_node[i]:
+				it_node[i].pos = it_pos[i]
+
+
+func node_depleted(node: ResourceNode) -> void:
+	var i = _node_item.get(node.id)
+	if i != null:
+		_hide(i)

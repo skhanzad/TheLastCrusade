@@ -1,0 +1,122 @@
+{
+  "King": {
+    "name": "RoyalKeep",
+    "file": "Crusaders/RoyalKeep.glb",
+    "footprint": [
+      15.5,
+      13.9
+    ],
+    "height": 20.5,
+    "preview": "Previews/RoyalKeep.png"
+  },
+  "Knight": {
+    "name": "ChapterHouse",
+    "file": "Crusaders/ChapterHouse.glb",
+    "footprint": [
+      11.35,
+      10.93
+    ],
+    "height": 11.635,
+    "preview": "Previews/ChapterHouse.png"
+  },
+  "Spearman": {
+    "name": "PikeBarracks",
+    "file": "Crusaders/PikeBarracks.glb",
+    "footprint": [
+      12.41,
+      10.875
+    ],
+    "height": 7.115,
+    "preview": "Previews/PikeBarracks.png"
+  },
+  "Axeman": {
+    "name": "AxeSmithy",
+    "file": "Crusaders/AxeSmithy.glb",
+    "footprint": [
+      11.784,
+      10.214
+    ],
+    "height": 8.126,
+    "preview": "Previews/AxeSmithy.png"
+  },
+  "Duke": {
+    "name": "DucalManor",
+    "file": "Crusaders/DucalManor.glb",
+    "footprint": [
+      12.661,
+      10.069
+    ],
+    "height": 11.045,
+    "preview": "Previews/DucalManor.png"
+  },
+  "Baron": {
+    "name": "BaronsTower",
+    "file": "Crusaders/BaronsTower.glb",
+    "footprint": [
+      11.843,
+      10.617
+    ],
+    "height": 13.137,
+    "preview": "Previews/BaronsTower.png"
+  },
+  "Farmer": {
+    "name": "HarvestFarm",
+    "file": "Crusaders/HarvestFarm.glb",
+    "footprint": [
+      12.783,
+      9.015
+    ],
+    "height": 5.989,
+    "preview": "Previews/HarvestFarm.png"
+  },
+  "Villager": {
+    "name": "VillageBakehouse",
+    "file": "Crusaders/VillageBakehouse.glb",
+    "footprint": [
+      12.463,
+      9.635
+    ],
+    "height": 8.573,
+    "preview": "Previews/VillageBakehouse.png"
+  },
+  "Monk": {
+    "name": "Monastery",
+    "file": "Crusaders/Monastery.glb",
+    "footprint": [
+      12.636,
+      11.672
+    ],
+    "height": 10.653,
+    "preview": "Previews/Monastery.png"
+  },
+  "Bishop": {
+    "name": "Cathedral",
+    "file": "Crusaders/Cathedral.glb",
+    "footprint": [
+      13.882,
+      15.4
+    ],
+    "height": 16.237,
+    "preview": "Previews/Cathedral.png"
+  },
+  "Archer": {
+    "name": "FletchersRange",
+    "file": "Crusaders/FletchersRange.glb",
+    "footprint": [
+      11.582,
+      10.353
+    ],
+    "height": 10.092,
+    "preview": "Previews/FletchersRange.png"
+  },
+  "StandardBearer": {
+    "name": "BannerGate",
+    "file": "Crusaders/BannerGate.glb",
+    "footprint": [
+      13.275,
+      10.874
+    ],
+    "height": 12.461,
+    "preview": "Previews/BannerGate.png"
+  }
+}

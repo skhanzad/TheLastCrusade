@@ -1,0 +1,107 @@
+{
+ "blood_pool_1": {
+  "file": "blood_pool_1.png",
+  "normal": "blood_pool_1_n.png",
+  "kind": "blood_pool",
+  "size_m": 2.2,
+  "rough": 0.08
+ },
+ "blood_pool_2": {
+  "file": "blood_pool_2.png",
+  "normal": "blood_pool_2_n.png",
+  "kind": "blood_pool",
+  "size_m": 2.2,
+  "rough": 0.08
+ },
+ "blood_pool_3": {
+  "file": "blood_pool_3.png",
+  "normal": "blood_pool_3_n.png",
+  "kind": "blood_pool",
+  "size_m": 2.2,
+  "rough": 0.08
+ },
+ "blood_smear_1": {
+  "file": "blood_smear_1.png",
+  "normal": "blood_smear_1_n.png",
+  "kind": "blood_smear",
+  "size_m": 2.5,
+  "rough": 0.35
+ },
+ "blood_smear_2": {
+  "file": "blood_smear_2.png",
+  "normal": "blood_smear_2_n.png",
+  "kind": "blood_smear",
+  "size_m": 2.5,
+  "rough": 0.35
+ },
+ "blood_splat_1": {
+  "file": "blood_splat_1.png",
+  "normal": "blood_splat_1_n.png",
+  "kind": "blood_splat",
+  "size_m": 1.6,
+  "rough": 0.25
+ },
+ "blood_splat_2": {
+  "file": "blood_splat_2.png",
+  "normal": "blood_splat_2_n.png",
+  "kind": "blood_splat",
+  "size_m": 1.6,
+  "rough": 0.25
+ },
+ "blood_splat_3": {
+  "file": "blood_splat_3.png",
+  "normal": "blood_splat_3_n.png",
+  "kind": "blood_splat",
+  "size_m": 1.6,
+  "rough": 0.25
+ },
+ "blood_splat_4": {
+  "file": "blood_splat_4.png",
+  "normal": "blood_splat_4_n.png",
+  "kind": "blood_splat",
+  "size_m": 1.6,
+  "rough": 0.25
+ },
+ "blood_splat_5": {
+  "file": "blood_splat_5.png",
+  "normal": "blood_splat_5_n.png",
+  "kind": "blood_splat",
+  "size_m": 1.6,
+  "rough": 0.25
+ },
+ "blood_splat_6": {
+  "file": "blood_splat_6.png",
+  "normal": "blood_splat_6_n.png",
+  "kind": "blood_splat",
+  "size_m": 1.6,
+  "rough": 0.25
+ },
+ "crater_1": {
+  "file": "crater_1.png",
+  "normal": "crater_1_n.png",
+  "kind": "crater",
+  "size_m": 3.5,
+  "rough": 0.95
+ },
+ "hoofprints_1": {
+  "file": "hoofprints_1.png",
+  "normal": "hoofprints_1_n.png",
+  "kind": "hoofprints",
+  "size_m": 4.0,
+  "rough": 0.6
+ },
+ "scorch_1": {
+  "file": "scorch_1.png",
+  "normal": "scorch_1_n.png",
+  "kind": "scorch",
+  "size_m": 4.0,
+  "rough": 0.95
+ },
+ "scorch_2": {
+  "file": "scorch_2.png",
+  "normal": "scorch_2_n.png",
+  "kind": "scorch",
+  "size_m": 4.0,
+  "rough": 0.95
+ }
+}

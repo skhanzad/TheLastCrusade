@@ -1,0 +1,151 @@
+{
+  "Ballista": [
+    "Wheel_RF",
+    "Wheel_LF",
+    "Wheel_RB",
+    "Wheel_LB",
+    "Carriage",
+    "Yaw",
+    "Prod",
+    "Bolt"
+  ],
+  "Mangonel": [
+    "Wheel_RF.001",
+    "Wheel_LF.001",
+    "Wheel_RB.001",
+    "Wheel_LB.001",
+    "Engine",
+    "Arm"
+  ],
+  "Trebuchet": [
+    "Wheel_RF.002",
+    "Wheel_LF.002",
+    "Wheel_RB.002",
+    "Wheel_LB.002",
+    "Engine.001",
+    "Arm.001"
+  ],
+  "BatteringRam": [
+    "Wheel_RF.003",
+    "Wheel_LF.003",
+    "Wheel_RB.003",
+    "Wheel_LB.003",
+    "Shelter",
+    "Log"
+  ],
+  "SiegeTower": [
+    "Wheel_RF.004",
+    "Wheel_LF.004",
+    "Wheel_RB.004",
+    "Wheel_LB.004",
+    "Tower",
+    "Bridge"
+  ],
+  "Ladder": [
+    "Ladder"
+  ],
+  "Palisade": [
+    "Palisade"
+  ],
+  "Stakes": [
+    "Stakes"
+  ],
+  "KingdomWall": [
+    "KingdomWall"
+  ],
+  "KingdomTower": [
+    "KingdomTower"
+  ],
+  "KingdomGate": [
+    "Gatehouse",
+    "RightDoor",
+    "LeftDoor"
+  ],
+  "KingdomStairs": [
+    "KingdomStairs"
+  ],
+  "KingdomRuin": [
+    "KingdomRuin"
+  ],
+  "SultanateWall": [
+    "SultanateWall"
+  ],
+  "SultanateTower": [
+    "SultanateTower"
+  ],
+  "SultanateGate": [
+    "Gatehouse.001",
+    "RightDoor.001",
+    "LeftDoor.001"
+  ],
+  "SultanateStairs": [
+    "SultanateStairs"
+  ],
+  "SultanateRuin": [
+    "SultanateRuin"
+  ],
+  "Wagon": [
+    "Wheel_RF.005",
+    "Wheel_LF.005",
+    "Wheel_RB.005",
+    "Wheel_LB.005",
+    "Wagon"
+  ],
+  "Timber": [
+    "Timber"
+  ],
+  "Ore": [
+    "Ore"
+  ],
+  "Hay": [
+    "Hay"
+  ],
+  "Barrels": [
+    "Barrels"
+  ],
+  "Crates": [
+    "Crates"
+  ],
+  "Ammunition": [
+    "Ammunition"
+  ],
+  "Tools": [
+    "Tools"
+  ],
+  "Spears": [
+    "Spears"
+  ],
+  "TrainingTarget": [
+    "TrainingTarget"
+  ],
+  "Jars": [
+    "Jars"
+  ],
+  "Trough": [
+    "Trough"
+  ],
+  "Camp": [
+    "Camp"
+  ],
+  "CaravanTent": [
+    "CaravanTent"
+  ],
+  "Bridge": [
+    "Bridge.001"
+  ],
+  "Palm": [
+    "Palm"
+  ],
+  "Cypress": [
+    "Cypress"
+  ],
+  "Rock": [
+    "Rock"
+  ],
+  "Well": [
+    "Well"
+  ],
+  "Fountain": [
+    "Fountain"
+  ]
+}

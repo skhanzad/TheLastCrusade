@@ -1,0 +1,2 @@
+cd d:/myGame/TheLastCrusade/Workflows/Generated
+python props.py mesh OliveTree_A:prop2_OliveTree_A_s1_00001_ OliveTree_B:prop2_OliveTree_B_s0_00001_ DeadTree:prop2_DeadTree_s0_00001_ RuinedColumn:prop2_RuinedColumn_s0_00001_ Haystack:prop_Haystack_s0_00001_ FarmCart:prop_FarmCart_s0_00001_

@@ -1,0 +1,2558 @@
+{
+ "fps": 30,
+ "bones": [
+  "Root",
+  "Hips",
+  "Spine",
+  "Chest",
+  "UpperChest",
+  "Neck",
+  "Head",
+  "Shoulder.R",
+  "UpperArm.R",
+  "LowerArm.R",
+  "Hand.R",
+  "UpperLeg.R",
+  "LowerLeg.R",
+  "Foot.R",
+  "Toes.R",
+  "Shoulder.L",
+  "UpperArm.L",
+  "LowerArm.L",
+  "Hand.L",
+  "UpperLeg.L",
+  "LowerLeg.L",
+  "Foot.L",
+  "Toes.L"
+ ],
+ "clips": {
+  "Idle": {
+   "loop": true
+  },
+  "Walk": {
+   "loop": true,
+   "speed": 1.4
+  },
+  "Run": {
+   "loop": true,
+   "speed": 3.5
+  },
+  "Attack1": {
+   "loop": false
+  },
+  "Attack2": {
+   "loop": false
+  },
+  "Block": {
+   "loop": false
+  },
+  "Hit": {
+   "loop": false
+  },
+  "Death1": {
+   "loop": false
+  },
+  "Death2": {
+   "loop": false
+  },
+  "Shoot": {
+   "loop": false
+  },
+  "Ride": {
+   "loop": true
+  },
+  "RideAttack": {
+   "loop": false
+  },
+  "RideShoot": {
+   "loop": false
+  },
+  "Work": {
+   "loop": true
+  },
+  "Cheer": {
+   "loop": true
+  },
+  "Brace": {
+   "loop": true
+  },
+  "Push": {
+   "loop": true,
+   "speed": 0.7
+  }
+ },
+ "models": {
+  "Knight": {
+   "tris": 12496,
+   "far_tris": 2995,
+   "hips_rest_height": 0.931,
+   "height": 1.842,
+   "head": "Knight_head.glb",
+   "head_info": {
+    "tris": 2531,
+    "caps": [
+     {
+      "center": [
+       0.0278,
+       -0.0369,
+       -0.0168
+      ],
+      "radius": 0.1336,
+      "edges": 27
+     }
+    ],
+    "bbox_min": [
+     -0.172,
+     -0.077,
+     -0.138
+    ],
+    "bbox_max": [
+     0.197,
+     0.242,
+     0.191
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.6
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.0,
+     "impact": 0.47
+    },
+    "Attack2": {
+     "length": 0.9,
+     "impact": 0.478
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Spearman": {
+   "tris": 12495,
+   "far_tris": 3002,
+   "hips_rest_height": 0.933,
+   "height": 2.032,
+   "head": "Spearman_head.glb",
+   "head_info": {
+    "tris": 2684,
+    "caps": [
+     {
+      "center": [
+       0.0076,
+       -0.0315,
+       -0.0119
+      ],
+      "radius": 0.1209,
+      "edges": 32
+     },
+     {
+      "center": [
+       -0.0067,
+       -0.0543,
+       0.1284
+      ],
+      "radius": 0.0117,
+      "edges": 5
+     }
+    ],
+    "bbox_min": [
+     -0.168,
+     -0.068,
+     -0.171
+    ],
+    "bbox_max": [
+     0.18,
+     0.242,
+     0.205
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.61
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 0.9333,
+     "impact": 0.484
+    },
+    "Attack2": {
+     "length": 1.0,
+     "impact": 0.52
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Axeman": {
+   "tris": 12495,
+   "far_tris": 2995,
+   "hips_rest_height": 0.932,
+   "height": 1.877,
+   "head": "Axeman_head.glb",
+   "head_info": {
+    "tris": 2360,
+    "caps": [
+     {
+      "center": [
+       -0.009,
+       -0.0309,
+       -0.0264
+      ],
+      "radius": 0.1261,
+      "edges": 43
+     },
+     {
+      "center": [
+       0.0001,
+       -0.0363,
+       0.1131
+      ],
+      "radius": 0.0257,
+      "edges": 10
+     }
+    ],
+    "bbox_min": [
+     -0.166,
+     -0.061,
+     -0.142
+    ],
+    "bbox_max": [
+     0.175,
+     0.273,
+     0.18
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.604
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.2667,
+     "impact": 0.464
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Archer": {
+   "tris": 12498,
+   "far_tris": 2995,
+   "hips_rest_height": 0.953,
+   "height": 1.94,
+   "head": "Archer_head.glb",
+   "head_info": {
+    "tris": 1156,
+    "caps": [
+     {
+      "center": [
+       -0.0215,
+       -0.0296,
+       -0.0137
+      ],
+      "radius": 0.1194,
+      "edges": 67
+     }
+    ],
+    "bbox_min": [
+     -0.162,
+     -0.05,
+     -0.139
+    ],
+    "bbox_max": [
+     0.138,
+     0.284,
+     0.178
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.586
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "Attack2": {
+     "length": 0.9,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.6,
+     "release": 0.594
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.6,
+     "release": 0.594
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "StandardBearer": {
+   "tris": 12493,
+   "far_tris": 2995,
+   "hips_rest_height": 0.939,
+   "height": 2.17,
+   "head": "StandardBearer_head.glb",
+   "head_info": {
+    "tris": 2145,
+    "caps": [
+     {
+      "center": [
+       0.0052,
+       -0.0371,
+       -0.0336
+      ],
+      "radius": 0.1205,
+      "edges": 25
+     }
+    ],
+    "bbox_min": [
+     -0.158,
+     -0.075,
+     -0.149
+    ],
+    "bbox_max": [
+     0.163,
+     0.267,
+     0.177
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.598
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 0.9333,
+     "impact": 0.484
+    },
+    "Attack2": {
+     "length": 1.0,
+     "impact": 0.52
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "King": {
+   "tris": 12494,
+   "far_tris": 3436,
+   "hips_rest_height": 0.961,
+   "height": 1.945,
+   "head": "King_head.glb",
+   "head_info": {
+    "tris": 2286,
+    "caps": [
+     {
+      "center": [
+       0.0083,
+       -0.0286,
+       -0.0157
+      ],
+      "radius": 0.155,
+      "edges": 47
+     },
+     {
+      "center": [
+       -0.0061,
+       -0.0313,
+       -0.0233
+      ],
+      "radius": 0.1485,
+      "edges": 36
+     },
+     {
+      "center": [
+       0.0035,
+       -0.0336,
+       0.1112
+      ],
+      "radius": 0.0442,
+      "edges": 8
+     }
+    ],
+    "bbox_min": [
+     -0.216,
+     -0.087,
+     -0.162
+    ],
+    "bbox_max": [
+     0.227,
+     0.292,
+     0.161
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.642
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.2667,
+     "impact": 0.464
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Duke": {
+   "tris": 12497,
+   "far_tris": 2995,
+   "hips_rest_height": 0.921,
+   "height": 1.832,
+   "head": "Duke_head.glb",
+   "head_info": {
+    "tris": 1455,
+    "caps": [
+     {
+      "center": [
+       0.0002,
+       -0.022,
+       -0.0632
+      ],
+      "radius": 0.1567,
+      "edges": 107
+     },
+     {
+      "center": [
+       0.0027,
+       -0.0342,
+       0.0954
+      ],
+      "radius": 0.0269,
+      "edges": 6
+     }
+    ],
+    "bbox_min": [
+     -0.209,
+     -0.048,
+     -0.202
+    ],
+    "bbox_max": [
+     0.215,
+     0.248,
+     0.142
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.585
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.0,
+     "impact": 0.47
+    },
+    "Attack2": {
+     "length": 0.9,
+     "impact": 0.478
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Baron": {
+   "tris": 12497,
+   "far_tris": 2998,
+   "hips_rest_height": 0.883,
+   "height": 1.921,
+   "head": "Baron_head.glb",
+   "head_info": {
+    "tris": 1377,
+    "caps": [
+     {
+      "center": [
+       0.0273,
+       -0.0288,
+       -0.0344
+      ],
+      "radius": 0.1354,
+      "edges": 52
+     },
+     {
+      "center": [
+       0.0121,
+       -0.0287,
+       -0.0588
+      ],
+      "radius": 0.1443,
+      "edges": 38
+     }
+    ],
+    "bbox_min": [
+     -0.175,
+     -0.079,
+     -0.168
+    ],
+    "bbox_max": [
+     0.21,
+     0.308,
+     0.138
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.505
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.2667,
+     "impact": 0.464
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Bishop": {
+   "tris": 12496,
+   "far_tris": 2997,
+   "hips_rest_height": 0.865,
+   "height": 1.999,
+   "head": "Bishop_head.glb",
+   "head_info": {
+    "tris": 1846,
+    "caps": [
+     {
+      "center": [
+       0.0204,
+       -0.0281,
+       -0.0072
+      ],
+      "radius": 0.1469,
+      "edges": 51
+     }
+    ],
+    "bbox_min": [
+     -0.193,
+     -0.056,
+     -0.191
+    ],
+    "bbox_max": [
+     0.217,
+     0.338,
+     0.15
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.448
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.2667,
+     "impact": 0.464
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Monk": {
+   "tris": 12496,
+   "far_tris": 2998,
+   "hips_rest_height": 0.884,
+   "height": 1.76,
+   "head": "Monk_head.glb",
+   "head_info": {
+    "tris": 1908,
+    "caps": [
+     {
+      "center": [
+       0.0017,
+       -0.0292,
+       0.0161
+      ],
+      "radius": 0.1353,
+      "edges": 85
+     },
+     {
+      "center": [
+       0.0008,
+       -0.0272,
+       0.1154
+      ],
+      "radius": 0.0343,
+      "edges": 17
+     }
+    ],
+    "bbox_min": [
+     -0.182,
+     -0.055,
+     -0.167
+    ],
+    "bbox_max": [
+     0.186,
+     0.293,
+     0.198
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.467
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 0.9333,
+     "impact": 0.484
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.527
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Work": {
+     "length": 2.0,
+     "impact": 0.5
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Farmer": {
+   "tris": 12496,
+   "far_tris": 2998,
+   "hips_rest_height": 0.884,
+   "height": 1.766,
+   "head": "Farmer_head.glb",
+   "head_info": {
+    "tris": 2334,
+    "caps": [
+     {
+      "center": [
+       0.0124,
+       -0.0276,
+       0.0113
+      ],
+      "radius": 0.1147,
+      "edges": 67
+     },
+     {
+      "center": [
+       0.0445,
+       -0.0266,
+       -0.1386
+      ],
+      "radius": 0.0253,
+      "edges": 11
+     },
+     {
+      "center": [
+       -0.0078,
+       -0.0282,
+       0.1157
+      ],
+      "radius": 0.0412,
+      "edges": 11
+     }
+    ],
+    "bbox_min": [
+     -0.2,
+     -0.073,
+     -0.179
+    ],
+    "bbox_max": [
+     0.19,
+     0.272,
+     0.225
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.493
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.2667,
+     "impact": 0.464
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Villager": {
+   "tris": 12497,
+   "far_tris": 2996,
+   "hips_rest_height": 0.838,
+   "height": 1.646,
+   "head": "Villager_head.glb",
+   "head_info": {
+    "tris": 1587,
+    "caps": [
+     {
+      "center": [
+       0.0173,
+       -0.027,
+       -0.0477
+      ],
+      "radius": 0.0918,
+      "edges": 61
+     },
+     {
+      "center": [
+       0.0141,
+       -0.0327,
+       -0.1527
+      ],
+      "radius": 0.0046,
+      "edges": 3
+     }
+    ],
+    "bbox_min": [
+     -0.143,
+     -0.055,
+     -0.155
+    ],
+    "bbox_max": [
+     0.146,
+     0.244,
+     0.141
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.401
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 0.9333,
+     "impact": 0.484
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.527
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Work": {
+     "length": 2.0,
+     "impact": 0.5
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Faris": {
+   "tris": 12496,
+   "far_tris": 2996,
+   "hips_rest_height": 0.948,
+   "height": 1.874,
+   "head": "Faris_head.glb",
+   "head_info": {
+    "tris": 911,
+    "caps": [
+     {
+      "center": [
+       0.0213,
+       -0.027,
+       -0.0629
+      ],
+      "radius": 0.1102,
+      "edges": 41
+     },
+     {
+      "center": [
+       -0.0536,
+       -0.0359,
+       0.05
+      ],
+      "radius": 0.0345,
+      "edges": 8
+     },
+     {
+      "center": [
+       -0.0385,
+       -0.0347,
+       0.0928
+      ],
+      "radius": 0.0142,
+      "edges": 4
+     },
+     {
+      "center": [
+       0.0218,
+       -0.0312,
+       0.0865
+      ],
+      "radius": 0.0186,
+      "edges": 6
+     }
+    ],
+    "bbox_min": [
+     -0.092,
+     -0.062,
+     -0.174
+    ],
+    "bbox_max": [
+     0.168,
+     0.28,
+     0.147
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.594
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.0,
+     "impact": 0.47
+    },
+    "Attack2": {
+     "length": 0.9,
+     "impact": 0.478
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Spearguard": {
+   "tris": 12496,
+   "far_tris": 2996,
+   "hips_rest_height": 0.977,
+   "height": 2.015,
+   "head": "Spearguard_head.glb",
+   "head_info": {
+    "tris": 1145,
+    "caps": [
+     {
+      "center": [
+       0.0119,
+       -0.0303,
+       0.0328
+      ],
+      "radius": 0.0889,
+      "edges": 28
+     },
+     {
+      "center": [
+       0.0043,
+       -0.0291,
+       0.1134
+      ],
+      "radius": 0.0403,
+      "edges": 9
+     }
+    ],
+    "bbox_min": [
+     -0.135,
+     -0.071,
+     -0.166
+    ],
+    "bbox_max": [
+     0.131,
+     0.315,
+     0.149
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.62
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 0.9333,
+     "impact": 0.484
+    },
+    "Attack2": {
+     "length": 1.0,
+     "impact": 0.52
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "AxeGuard": {
+   "tris": 12496,
+   "far_tris": 2995,
+   "hips_rest_height": 0.972,
+   "height": 1.914,
+   "head": "AxeGuard_head.glb",
+   "head_info": {
+    "tris": 1360,
+    "caps": [
+     {
+      "center": [
+       0.0355,
+       -0.0274,
+       0.0173
+      ],
+      "radius": 0.129,
+      "edges": 52
+     },
+     {
+      "center": [
+       -0.0787,
+       -0.0383,
+       0.1123
+      ],
+      "radius": 0.0325,
+      "edges": 8
+     },
+     {
+      "center": [
+       -0.0732,
+       -0.0351,
+       0.1161
+      ],
+      "radius": 0.0243,
+      "edges": 3
+     },
+     {
+      "center": [
+       0.0113,
+       -0.0285,
+       0.1229
+      ],
+      "radius": 0.0357,
+      "edges": 8
+     }
+    ],
+    "bbox_min": [
+     -0.128,
+     -0.055,
+     -0.175
+    ],
+    "bbox_max": [
+     0.181,
+     0.295,
+     0.177
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.62
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.2667,
+     "impact": 0.464
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Bowman": {
+   "tris": 12495,
+   "far_tris": 2997,
+   "hips_rest_height": 0.927,
+   "height": 1.962,
+   "head": "Bowman_head.glb",
+   "head_info": {
+    "tris": 1589,
+    "caps": [
+     {
+      "center": [
+       -0.0076,
+       -0.0311,
+       0.04
+      ],
+      "radius": 0.0681,
+      "edges": 25
+     },
+     {
+      "center": [
+       0.0076,
+       -0.0333,
+       0.1069
+      ],
+      "radius": 0.0277,
+      "edges": 8
+     }
+    ],
+    "bbox_min": [
+     -0.154,
+     -0.074,
+     -0.11
+    ],
+    "bbox_max": [
+     0.12,
+     0.272,
+     0.198
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.546
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "Attack2": {
+     "length": 0.9,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.6,
+     "release": 0.594
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.6,
+     "release": 0.594
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "AlamBearer": {
+   "tris": 12497,
+   "far_tris": 2998,
+   "hips_rest_height": 0.966,
+   "height": 2.249,
+   "head": "AlamBearer_head.glb",
+   "head_info": {
+    "tris": 1338,
+    "caps": [
+     {
+      "center": [
+       0.0252,
+       -0.0275,
+       -0.0009
+      ],
+      "radius": 0.0806,
+      "edges": 23
+     },
+     {
+      "center": [
+       0.0607,
+       -0.0396,
+       0.113
+      ],
+      "radius": 0.022,
+      "edges": 4
+     }
+    ],
+    "bbox_min": [
+     -0.125,
+     -0.045,
+     -0.132
+    ],
+    "bbox_max": [
+     0.144,
+     0.333,
+     0.139
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.616
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 0.9333,
+     "impact": 0.484
+    },
+    "Attack2": {
+     "length": 1.0,
+     "impact": 0.52
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Sultan": {
+   "tris": 12494,
+   "far_tris": 2996,
+   "hips_rest_height": 0.961,
+   "height": 1.929,
+   "head": "Sultan_head.glb",
+   "head_info": {
+    "tris": 1233,
+    "caps": [
+     {
+      "center": [
+       -0.001,
+       -0.0294,
+       0.0038
+      ],
+      "radius": 0.1066,
+      "edges": 43
+     },
+     {
+      "center": [
+       0.005,
+       -0.036,
+       0.1093
+      ],
+      "radius": 0.0443,
+      "edges": 11
+     }
+    ],
+    "bbox_min": [
+     -0.169,
+     -0.055,
+     -0.141
+    ],
+    "bbox_max": [
+     0.134,
+     0.302,
+     0.178
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.627
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.2667,
+     "impact": 0.464
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Emir": {
+   "tris": 12497,
+   "far_tris": 2996,
+   "hips_rest_height": 0.963,
+   "height": 1.879,
+   "head": "Emir_head.glb",
+   "head_info": {
+    "tris": 1820,
+    "caps": [
+     {
+      "center": [
+       0.0044,
+       -0.0254,
+       -0.0485
+      ],
+      "radius": 0.1479,
+      "edges": 100
+     },
+     {
+      "center": [
+       0.0093,
+       -0.0302,
+       0.1102
+      ],
+      "radius": 0.0459,
+      "edges": 13
+     }
+    ],
+    "bbox_min": [
+     -0.183,
+     -0.044,
+     -0.19
+    ],
+    "bbox_max": [
+     0.204,
+     0.279,
+     0.148
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.6
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.0,
+     "impact": 0.47
+    },
+    "Attack2": {
+     "length": 0.9,
+     "impact": 0.478
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Wali": {
+   "tris": 12495,
+   "far_tris": 2997,
+   "hips_rest_height": 0.932,
+   "height": 1.875,
+   "head": "Wali_head.glb",
+   "head_info": {
+    "tris": 1575,
+    "caps": [
+     {
+      "center": [
+       -0.0041,
+       -0.0302,
+       0.0099
+      ],
+      "radius": 0.0757,
+      "edges": 29
+     }
+    ],
+    "bbox_min": [
+     -0.134,
+     -0.056,
+     -0.12
+    ],
+    "bbox_max": [
+     0.134,
+     0.322,
+     0.172
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.552
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.0,
+     "impact": 0.47
+    },
+    "Attack2": {
+     "length": 0.9,
+     "impact": 0.478
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.45
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Qadi": {
+   "tris": 12499,
+   "far_tris": 2999,
+   "hips_rest_height": 0.926,
+   "height": 1.843,
+   "head": "Qadi_head.glb",
+   "head_info": {
+    "tris": 1892,
+    "caps": [
+     {
+      "center": [
+       0.0193,
+       -0.0266,
+       0.0189
+      ],
+      "radius": 0.1065,
+      "edges": 59
+     },
+     {
+      "center": [
+       0.0058,
+       -0.0273,
+       0.1172
+      ],
+      "radius": 0.0493,
+      "edges": 14
+     }
+    ],
+    "bbox_min": [
+     -0.135,
+     -0.044,
+     -0.135
+    ],
+    "bbox_max": [
+     0.16,
+     0.285,
+     0.152
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.558
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.2667,
+     "impact": 0.464
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Scribe": {
+   "tris": 12497,
+   "far_tris": 2997,
+   "hips_rest_height": 0.918,
+   "height": 1.783,
+   "head": "Scribe_head.glb",
+   "head_info": {
+    "tris": 2187,
+    "caps": [
+     {
+      "center": [
+       0.0046,
+       -0.0259,
+       -0.0331
+      ],
+      "radius": 0.099,
+      "edges": 51
+     },
+     {
+      "center": [
+       0.0136,
+       -0.0322,
+       0.0778
+      ],
+      "radius": 0.0346,
+      "edges": 12
+     }
+    ],
+    "bbox_min": [
+     -0.148,
+     -0.042,
+     -0.166
+    ],
+    "bbox_max": [
+     0.124,
+     0.265,
+     0.129
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.518
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 0.9333,
+     "impact": 0.484
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.527
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Work": {
+     "length": 2.0,
+     "impact": 0.5
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Grower": {
+   "tris": 12497,
+   "far_tris": 2997,
+   "hips_rest_height": 0.905,
+   "height": 1.772,
+   "head": "Grower_head.glb",
+   "head_info": {
+    "tris": 1356,
+    "caps": [
+     {
+      "center": [
+       0.0064,
+       -0.026,
+       -0.0101
+      ],
+      "radius": 0.1116,
+      "edges": 60
+     },
+     {
+      "center": [
+       -0.0074,
+       -0.0271,
+       0.0932
+      ],
+      "radius": 0.0392,
+      "edges": 16
+     }
+    ],
+    "bbox_min": [
+     -0.145,
+     -0.05,
+     -0.174
+    ],
+    "bbox_max": [
+     0.182,
+     0.25,
+     0.137
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.523
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 1.2667,
+     "impact": 0.464
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.5
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.2,
+     "release": 0.467
+    },
+    "Work": {
+     "length": 1.6,
+     "impact": 0.45
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  },
+  "Weaver": {
+   "tris": 12499,
+   "far_tris": 2998,
+   "hips_rest_height": 0.854,
+   "height": 1.656,
+   "head": "Weaver_head.glb",
+   "head_info": {
+    "tris": 1690,
+    "caps": [
+     {
+      "center": [
+       -0.0065,
+       -0.0288,
+       -0.0413
+      ],
+      "radius": 0.1148,
+      "edges": 44
+     }
+    ],
+    "bbox_min": [
+     -0.14,
+     -0.059,
+     -0.146
+    ],
+    "bbox_max": [
+     0.155,
+     0.244,
+     0.128
+    ],
+    "origin": "Neck-Head joint",
+    "joint_height": 1.412
+   },
+   "clips": {
+    "Idle": {
+     "length": 3.0
+    },
+    "Walk": {
+     "length": 0.9333
+    },
+    "Run": {
+     "length": 0.7
+    },
+    "Attack1": {
+     "length": 0.9333,
+     "impact": 0.484
+    },
+    "Attack2": {
+     "length": 1.1,
+     "impact": 0.527
+    },
+    "Block": {
+     "length": 0.4
+    },
+    "Hit": {
+     "length": 0.5333
+    },
+    "Death1": {
+     "length": 1.5,
+     "ground": 0.52
+    },
+    "Death2": {
+     "length": 1.6,
+     "ground": 0.55
+    },
+    "Shoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Ride": {
+     "length": 1.0
+    },
+    "RideAttack": {
+     "length": 1.0,
+     "impact": 0.5
+    },
+    "RideShoot": {
+     "length": 1.3,
+     "release": 0.477
+    },
+    "Work": {
+     "length": 2.0,
+     "impact": 0.5
+    },
+    "Cheer": {
+     "length": 1.6
+    },
+    "Brace": {
+     "length": 2.0
+    },
+    "Push": {
+     "length": 1.2
+    }
+   }
+  }
+ }
+}

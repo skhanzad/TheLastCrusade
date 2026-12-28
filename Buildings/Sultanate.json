@@ -1,0 +1,122 @@
+{
+  "Sultan": {
+    "name": "EmeraldPalace",
+    "file": "Sultanate/EmeraldPalace.glb",
+    "footprint": [
+      15.923,
+      14.68
+    ],
+    "height": 13.687,
+    "preview": "Previews/EmeraldPalace.png"
+  },
+  "Faris": {
+    "name": "FarisStables",
+    "file": "Sultanate/FarisStables.glb",
+    "footprint": [
+      13.068,
+      10.892
+    ],
+    "height": 8.211,
+    "preview": "Previews/FarisStables.png"
+  },
+  "Spearguard": {
+    "name": "CitadelBarracks",
+    "file": "Sultanate/CitadelBarracks.glb",
+    "footprint": [
+      12.603,
+      11.072
+    ],
+    "height": 8.525,
+    "preview": "Previews/CitadelBarracks.png"
+  },
+  "AxeGuard": {
+    "name": "PalaceArsenal",
+    "file": "Sultanate/PalaceArsenal.glb",
+    "footprint": [
+      12.246,
+      11.43
+    ],
+    "height": 9.086,
+    "preview": "Previews/PalaceArsenal.png"
+  },
+  "Emir": {
+    "name": "EmirsFort",
+    "file": "Sultanate/EmirsFort.glb",
+    "footprint": [
+      14.743,
+      12.257
+    ],
+    "height": 14.164,
+    "preview": "Previews/EmirsFort.png"
+  },
+  "Wali": {
+    "name": "GovernorsDiwan",
+    "file": "Sultanate/GovernorsDiwan.glb",
+    "footprint": [
+      10.904,
+      11.182
+    ],
+    "height": 12.45,
+    "preview": "Previews/GovernorsDiwan.png"
+  },
+  "Grower": {
+    "name": "WaterwheelFarm",
+    "file": "Sultanate/WaterwheelFarm.glb",
+    "footprint": [
+      13.439,
+      10.754
+    ],
+    "height": 6.005,
+    "preview": "Previews/WaterwheelFarm.png"
+  },
+  "Weaver": {
+    "name": "FountainHouse",
+    "file": "Sultanate/FountainHouse.glb",
+    "footprint": [
+      10.36,
+      10.625
+    ],
+    "height": 7.846,
+    "preview": "Previews/FountainHouse.png"
+  },
+  "Scribe": {
+    "name": "ManuscriptLibrary",
+    "file": "Sultanate/ManuscriptLibrary.glb",
+    "footprint": [
+      12.201,
+      10.512
+    ],
+    "height": 10.31,
+    "preview": "Previews/ManuscriptLibrary.png"
+  },
+  "Qadi": {
+    "name": "MosqueCourt",
+    "file": "Sultanate/MosqueCourt.glb",
+    "footprint": [
+      15.463,
+      15.031
+    ],
+    "height": 16.367,
+    "preview": "Previews/MosqueCourt.png"
+  },
+  "Bowman": {
+    "name": "BowyersYard",
+    "file": "Sultanate/BowyersYard.glb",
+    "footprint": [
+      11.582,
+      10.353
+    ],
+    "height": 7.581,
+    "preview": "Previews/BowyersYard.png"
+  },
+  "AlamBearer": {
+    "name": "SignalTower",
+    "file": "Sultanate/SignalTower.glb",
+    "footprint": [
+      11.487,
+      10.259
+    ],
+    "height": 18.542,
+    "preview": "Previews/SignalTower.png"
+  }
+}

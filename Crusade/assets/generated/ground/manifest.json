@@ -1,0 +1,62 @@
+{
+ "CobbleRoad": {
+  "albedo": "CobbleRoad_albedo.png",
+  "normal": "CobbleRoad_normal.png",
+  "rough": "CobbleRoad_rough.png",
+  "scale_m": 3.0
+ },
+ "CrackedEarth": {
+  "albedo": "CrackedEarth_albedo.png",
+  "normal": "CrackedEarth_normal.png",
+  "rough": "CrackedEarth_rough.png",
+  "scale_m": 4.0
+ },
+ "DesertSand": {
+  "albedo": "DesertSand_albedo.png",
+  "normal": "DesertSand_normal.png",
+  "rough": "DesertSand_rough.png",
+  "scale_m": 6.0
+ },
+ "DryGrass": {
+  "albedo": "DryGrass_albedo.png",
+  "normal": "DryGrass_normal.png",
+  "rough": "DryGrass_rough.png",
+  "scale_m": 4.0
+ },
+ "Farmland": {
+  "albedo": "Farmland_albedo.png",
+  "normal": "Farmland_normal.png",
+  "rough": "Farmland_rough.png",
+  "scale_m": 6.0
+ },
+ "GreenMeadow": {
+  "albedo": "GreenMeadow_albedo.png",
+  "normal": "GreenMeadow_normal.png",
+  "rough": "GreenMeadow_rough.png",
+  "scale_m": 4.0
+ },
+ "Mud": {
+  "albedo": "Mud_albedo.png",
+  "normal": "Mud_normal.png",
+  "rough": "Mud_rough.png",
+  "scale_m": 4.0
+ },
+ "OliveSoil": {
+  "albedo": "OliveSoil_albedo.png",
+  "normal": "OliveSoil_normal.png",
+  "rough": "OliveSoil_rough.png",
+  "scale_m": 4.0
+ },
+ "RiverPebbles": {
+  "albedo": "RiverPebbles_albedo.png",
+  "normal": "RiverPebbles_normal.png",
+  "rough": "RiverPebbles_rough.png",
+  "scale_m": 2.5
+ },
+ "RockyScree": {
+  "albedo": "RockyScree_albedo.png",
+  "normal": "RockyScree_normal.png",
+  "rough": "RockyScree_rough.png",
+  "scale_m": 4.0
+ }
+}

@@ -1,0 +1,57 @@
+# Local editor state and credentials
+/.intermediates/
+.godot/
+.import/
+.import_lock/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+export_credentials.cfg
+# This is the version stamp for the shipped ground textures.
+!/Crusade/world/cache/ground.key
+
+# Builds and local test runs. Keep export presets, .import settings and .uid files.
+/Release/*
+!/Release/.gitkeep
+/Frontier/Release/*
+!/Frontier/Release/Play.txt
+/Frontier/TheLastCrusade-Windows.zip
+/Crusade/tools/out/
+*.exe
+*.pck
+*.tmp
+*.log
+*.bak
+*.bak[0-9]*
+*.blend[0-9]*
+*.blend@
+*~
+
+# Python environments and intermediate asset builds
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+*.whl
+/Workflows/Animation/out/
+/Workflows/Animation/pylib/
+/Workflows/Animation/sheets/
+/Workflows/Audio/raw/*
+!/Workflows/Audio/raw/music/
+/Workflows/Audio/raw/music/*
+!/Workflows/Audio/raw/music/*.json
+/Workflows/Generated/cand/
+/Workflows/Generated/final/
+/Workflows/Generated/preview/
+/Workflows/Generated/props_stats/
+/Workflows/Generated/raw/
