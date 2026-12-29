@@ -1,17 +1,22 @@
 """Batch pipeline for the human units.
   python build.py lod   Model[,Model..]|P0|ALL     Blender LODs (main ~12.5k, far ~3k) -> out/lod/
-  python build.py bake  Model..                    bake 20 clips, assemble main/_far GLBs -> out/stage/, verify
-  python build.py ship  Model..                    write .import (loop flags), atomic move into assets/units
-  python build.py manifest                         merge out/stage/*.json -> assets/units/manifest.json
+  python build.py bake  Model..                    bake the CLIPS, assemble main/_far GLBs -> out/stage/, verify
+  python build.py ship  Model..                    write .import (loop flags), atomic move into assets/units, merge
+                                                   their manifest entries
+  python build.py manifest [Model..]               merge out/stage/<Model>.json -> assets/units/manifest.json (locked
+                                                   read-modify-write: other models' entries are never touched)
+Then import with bash Crusade/tools/import.sh (see README.md).
 """
-import sys, os, json, subprocess, time, re
+import sys, os, json, subprocess, time, re, contextlib
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 import numpy as np
 from common import *
 
 CLIPS = ['Idle', 'Walk', 'Run', 'Attack1', 'Attack2', 'Block', 'Hit', 'Death1', 'Death2', 'Shoot', 'Ride', 'RideAttack',
-         'RideShoot', 'Work', 'Cheer', 'Brace', 'Push', 'Guard', 'Attack3', 'Thrust']
-LOOPS = {'Idle', 'Walk', 'Run', 'Ride', 'Work', 'Cheer', 'Brace', 'Push', 'Guard'}
+         'RideShoot', 'Work', 'Cheer', 'Brace', 'Push', 'Guard', 'Attack3', 'Thrust', 'ParryL', 'ParryR', 'Idle2']
+LOOPS = {'Idle', 'Walk', 'Run', 'Ride', 'Work', 'Cheer', 'Brace', 'Push', 'Guard', 'Idle2'}
+# model-specific one-shots baked after CLIPS when the library has them (crossbow.py: the crossbow reload cycle)
+EXTRA_CLIPS = ['CrossbowAim', 'CrossbowLoose', 'CrossbowSpan', 'CrossbowLoad']
 SPEEDS = {'Walk': 1.4, 'Run': 3.5, 'Push': 0.7}
 JOINTS23 = ['Root', 'Hips', 'Spine', 'Chest', 'UpperChest', 'Neck', 'Head', 'Shoulder.R', 'UpperArm.R', 'LowerArm.R',
             'Hand.R', 'UpperLeg.R', 'LowerLeg.R', 'Foot.R', 'Toes.R', 'Shoulder.L', 'UpperArm.L', 'LowerArm.L', 'Hand.L',
@@ -46,12 +51,14 @@ def lod(model, force=False):
     src = source(model)
     LOD.mkdir(parents=True, exist_ok=True)
     res = []
+    sc = src.with_suffix('.prop.json')      # a modelled prop may ask for more of the budget (thin string, stirrup)
+    boost = json.loads(sc.read_text()).get('lod_boost') if sc.exists() else None
     for tag, tris in (('main', MAIN_TRIS), ('far', FAR_TRIS)):
         out = LOD / f'{model}_{tag}.glb'
         if out.exists() and not force and out.stat().st_mtime > src.stat().st_mtime:
             continue
         tmp = LOD / f'{model}_{tag}.tmp.glb'
-        res += _blender(src, tmp, tris)
+        res += _blender(src, tmp, tris, boost)
         os.replace(tmp, out)
     return model, res
 
@@ -105,13 +112,20 @@ def bake(model):
     meta = {}
     diags = {}
     bm = body_mask(rig)
-    for cn in CLIPS:
+    names = CLIPS + [c for c in EXTRA_CLIPS if c in lib]
+    from assemble import hem_lift, prop_frames, rigid_props
+    props = prop_frames(rig)
+    Jr, Wr, nrig = rigid_props(rig.mesh['P'], rig.mesh['J'], rig.mesh['W'], props, rig.sk.idx)
+    rig.mesh = dict(rig.mesh, P=hem_lift(rig.mesh['P'], rig.mesh['J'], rig.mesh['W'], rig.sk.idx['Hips']), J=Jr, W=Wr)   # as shipped
+    for cn in names:
         clip = lib[cn]
         b = bake_clip(rig, sol, ctx, clip)
         info = {'length': round(clip.frames / FPS, 4)}
         for k in ('impact', 'release', 'ground'):
             if k in clip.meta:
                 info[k] = round(float(clip.meta[k]), 3)
+        if 'loop' in clip.meta:
+            info['loop'] = bool(clip.meta['loop'])
         if cn.startswith('Death'):
             ground_fix(rig, b, settle_from=int(round(clip.meta['ground'] * clip.frames)))
             Vt = skin(rig.mesh, joint_mats(rig.sk, b.lr[-1], b.lt[-1]))
@@ -132,13 +146,13 @@ def bake(model):
     src = source(model)
     out_main = STAGE / f'{model}.glb'
     out_far = STAGE / f'{model}_far.glb'
-    assemble(src, LOD / f'{model}_main.glb', out_main, anims)
-    assemble(src, LOD / f'{model}_far.glb', out_far, anims, tex_size=512)
-    tm = verify(out_main, CLIPS, (8000, 16000))
-    tf = verify(out_far, CLIPS, (1800, 4000))
+    assemble(src, LOD / f'{model}_main.glb', out_main, anims, props=props)
+    assemble(src, LOD / f'{model}_far.glb', out_far, anims, tex_size=512, props=props)
+    tm = verify(out_main, names, (8000, 16000))
+    tf = verify(out_far, names, (1800, 4000))
     hips_h = float(rig.sk.gp[rig.sk.idx['Hips']][1])
     rec = {'tris': tm, 'far_tris': tf, 'hips_rest_height': round(hips_h, 4), 'height': round(float(rig.height), 3),
-           'class': rig.cls, 'clips': meta, 'diag': diags,
+           'class': rig.cls, 'clips': meta, 'diag': diags, 'rigid_prop_verts': nrig,
            'size_main': os.path.getsize(out_main), 'size_far': os.path.getsize(out_far), 'secs': round(time.time() - t0, 1)}
     (STAGE / f'{model}.json').write_text(json.dumps(rec, indent=1))
     return model, tm, tf, rec['secs']
@@ -187,34 +201,102 @@ def ship(model):
 
 
 # ------------------------------------------------------------------------------------------------ manifest
-def manifest():
-    man = {'fps': 30, 'bones': JOINTS23,
-           'clips': {c: dict({'loop': c in LOOPS}, **({'speed': SPEEDS[c]} if c in SPEEDS else {})) for c in CLIPS},
-           'models': {}}
-    for m in ALL:
-        p = STAGE / f'{m}.json'
-        if not p.exists() or not (UNITS_OUT / f'{m}.glb').exists():
-            continue
-        rec = json.loads(p.read_text())
-        d = {'tris': rec['tris'], 'far_tris': rec['far_tris'], 'hips_rest_height': rec['hips_rest_height'],
-             'height': rec['height']}
-        if (UNITS_OUT / f'{m}_head.glb').exists():
-            d['head'] = f'{m}_head.glb'
-            hr = STAGE / f'{m}_head.json'
-            if hr.exists():
-                d['head_info'] = json.loads(hr.read_text())
-        d['clips'] = rec['clips']
-        man['models'][m] = d
-    tmp = UNITS_OUT / 'manifest.json.tmp'
-    tmp.write_text(json.dumps(man, indent=1))
-    os.replace(tmp, UNITS_OUT / 'manifest.json')
-    return len(man['models'])
+# assets/units/manifest.json is shared with other writers (Workflows/Roster/variants.py adds recoloured variants, new
+# body models are added one by one): every write is a read-modify-write of the current file under an exclusive lock
+# file, touching only the entries this pipeline owns.  Other tools should use update_manifest() (or the same lock).
+MANIFEST = UNITS_OUT / 'manifest.json'
+MANIFEST_LOCK = UNITS_OUT / 'manifest.json.lock'
+
+
+@contextlib.contextmanager
+def manifest_lock(timeout=180.0, stale=300.0):
+    t0 = time.time()
+    while True:
+        try:
+            fd = os.open(MANIFEST_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, ('%d %.1f' % (os.getpid(), time.time())).encode())
+            os.close(fd)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - MANIFEST_LOCK.stat().st_mtime > stale:     # a crashed writer: break its lock
+                    os.remove(MANIFEST_LOCK)
+                    continue
+            except FileNotFoundError:
+                continue
+            if time.time() - t0 > timeout:
+                raise TimeoutError('manifest lock held: %s' % MANIFEST_LOCK)
+            time.sleep(0.2)
+    try:
+        yield
+    finally:
+        try:
+            os.remove(MANIFEST_LOCK)
+        except FileNotFoundError:
+            pass
+
+
+def update_manifest(fn):
+    """fn(man) mutates the freshly read manifest dict in place; written atomically while holding the lock"""
+    with manifest_lock():
+        man = json.loads(MANIFEST.read_text(encoding='utf-8')) if MANIFEST.exists() else {}
+        fn(man)
+        tmp = MANIFEST.with_name('manifest.json.%d.tmp' % os.getpid())
+        tmp.write_text(json.dumps(man, indent=1), encoding='utf-8', newline='\n')
+        for k in range(50):     # Windows: a reader may hold the file for a moment
+            try:
+                os.replace(tmp, MANIFEST)
+                break
+            except PermissionError:
+                if k == 49:
+                    raise
+                time.sleep(0.1)
+        return man
+
+
+def model_entry(m):
+    rec = json.loads((STAGE / f'{m}.json').read_text())
+    d = {'tris': rec['tris'], 'far_tris': rec['far_tris'], 'hips_rest_height': rec['hips_rest_height'],
+         'height': rec['height']}
+    if (UNITS_OUT / f'{m}_head.glb').exists():
+        d['head'] = f'{m}_head.glb'
+        hr = STAGE / f'{m}_head.json'
+        if hr.exists():
+            d['head_info'] = json.loads(hr.read_text())
+    d['clips'] = rec['clips']
+    return d
+
+
+def manifest(models=None):
+    """merge the staged records of `models` (default: every staged model that is shipped) into the manifest; other
+    models' entries, and keys this pipeline does not write, are kept"""
+    if models is None:
+        models = sorted(p.stem for p in STAGE.glob('*.json') if not p.stem.endswith('_head'))
+    models = [m for m in models if (STAGE / f'{m}.json').exists() and (UNITS_OUT / f'{m}.glb').exists()]
+    entries = {m: model_entry(m) for m in models}
+
+    def fn(man):
+        man['fps'] = 30
+        man['bones'] = JOINTS23
+        cl = man.setdefault('clips', {})
+        for c in CLIPS:
+            e = dict(cl.get(c, {}), loop=c in LOOPS)
+            if c in SPEEDS:
+                e['speed'] = SPEEDS[c]
+            cl[c] = e
+        mods = man.setdefault('models', {})
+        for m, d in entries.items():
+            e = mods.get(m, {})
+            e.update(d)
+            mods[m] = e
+    update_manifest(fn)
+    return len(entries)
 
 
 if __name__ == '__main__':
     cmd = sys.argv[1]
     if cmd == 'manifest':
-        print('manifest models', manifest())
+        print('manifest models', manifest(models_arg(sys.argv[2]) if len(sys.argv) > 2 else None))
         sys.exit()
     ms = models_arg(sys.argv[2])
     if cmd == 'lod':
@@ -229,3 +311,8 @@ if __name__ == '__main__':
     elif cmd == 'ship':
         for m in ms:
             print('SHIPPED', ship(m), flush=True)
+        print('manifest models', manifest(ms))
+        man = json.loads(MANIFEST.read_text(encoding='utf-8'))
+        stale = sorted(k for k, v in man.get('models', {}).items() if v.get('variant_of') in ms)
+        if stale:   # recoloured copies of these bodies (Workflows/Roster/variants.py) still carry the old clips
+            print('NOTE re-run: python Workflows/Roster/variants.py build %s && ... ship %s' % (' '.join(stale), ' '.join(stale)))

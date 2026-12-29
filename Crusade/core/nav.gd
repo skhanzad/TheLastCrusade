@@ -48,12 +48,29 @@ func setup(map_size: float, cell_size := 4.0) -> void:
 func bake_from_terrain(t: TerrainApi) -> void:
 	## Water and cliffs become solid; slopes cost more. Rows are sampled on worker threads
 	## (terrain queries are read-only), then merged here.
-	_bt = t
+	var t0 := Time.get_ticks_usec()
 	_row_slope.resize(n)
 	_row_block.resize(n)
-	var task := WorkerThreadPool.add_group_task(_bake_row, n, -1, true, "nav bake")
-	WorkerThreadPool.wait_for_group_task_completion(task)
-	_bt = null
+	# fast path: the terrain hands over slope + deep water for every cell centre in bulk
+	var bulk: Array = t.call(&"bake_nav", n, half, cell) if t.has_method(&"bake_nav") else []
+	if bulk.size() == 2 and (bulk[0] as PackedFloat32Array).size() == n * n:
+		var sl: PackedFloat32Array = bulk[0]
+		var wt: PackedByteArray = bulk[1]
+		for cz in n:
+			var a := cz * n
+			var bls := wt.slice(a, a + n)
+			var sls := sl.slice(a, a + n)
+			for cx in n:
+				if sls[cx] > 0.62:
+					bls[cx] = 1
+			_row_slope[cz] = sls
+			_row_block[cz] = bls
+	else:
+		_bt = t
+		var task := WorkerThreadPool.add_group_task(_bake_row, n, -1, true, "nav bake")
+		WorkerThreadPool.wait_for_group_task_completion(task)
+		_bt = null
+	var t1 := Time.get_ticks_usec()
 	ground = t.bake_ground_speed(n, half, cell)
 	if ground.size() != n * n:
 		ground.resize(n * n)
@@ -73,6 +90,7 @@ func bake_from_terrain(t: TerrainApi) -> void:
 	for o: Dictionary in t.obstacles():
 		for i in _cells_in_rect(o.pos, o.size, o.yaw, 0.0):
 			solid[i] += 1
+	var t2 := Time.get_ticks_usec()
 	for g in grids:
 		for cz in n:
 			for cx in n:
@@ -81,6 +99,7 @@ func bake_from_terrain(t: TerrainApi) -> void:
 					g.set_point_solid(Vector2i(cx, cz), true)
 				elif weight[i] > 1.001:
 					g.set_point_weight_scale(Vector2i(cx, cz), weight[i])
+	print("NAV bake %dx%d rows %.0f ms, merge %.0f ms, grids %.0f ms" % [n, n, (t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (Time.get_ticks_usec() - t2) / 1000.0])
 
 
 func _bake_row(cz: int) -> void:

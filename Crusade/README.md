@@ -62,23 +62,46 @@ New Battle lets you choose:
 In marshes, mud and standing water slow men, tire them faster, and bog down horses and siege
 engines even more.
 
+**Armies.** 49 unit types across both sides, each rated heavy, medium or light: foot soldiers,
+knights and horsemen, camel riders, archers, crossbowmen, horse archers and siege crews. Each has
+its own armour, speed, morale, stamina and charge. Press F2 for the unit roster with every type's
+stats.
+
+**Fire.** Fire arrows (Ctrl+F) and mangonel fire pots set dry grass, brush, reeds and wooden roofs
+alight. Fire spreads with the wind and the fuel: fast through dry grass, slowly in towns, not at all
+across water, roads or burnt ground. Men caught in it are hurt and step out of it; standing in the
+flames kills.
+
+**Destruction.** Walls, towers, gates and buildings break apart into stone and timber, crumble
+and collapse in dust, leaving rubble that slows the men climbing over it. Gates are broken by
+rams; siege towers dock against the walls.
+
 ## Controls
 
 **Command view (RTS)**
 
 | Action | Keys |
 |---|---|
-| Pan / rotate / zoom | WASD or arrows, Q/E, mouse wheel (zooms toward the cursor); middle-drag orbits |
-| Select | Left-click, drag a box, Shift adds, double-click selects that unit type on screen, Ctrl+A all |
-| Order | Right-click: move, attack, gather, build, garrison or repair depending on the target |
-| Battle line | Right-drag draws the formation line; Shift queues orders |
-| Stances | R run, H halt, F fire at will, G guard, L loose formation, Delete twice to disband |
-| Groups | Ctrl+0-9 to set, 0-9 to recall |
-| Build | Pick a building in the worker panel, wheel or , . to rotate, click to place; drag for walls |
-| Camera | Home recentres on your keep, T follows the selection |
-| Game | Space or P pause, = / - game speed (½ to ×4), . next idle worker, F1 help, F2 banners, Esc menu |
+| Pan / rotate | WASD, arrows or screen edge (hold Shift for faster), Q/E; middle-drag orbits and tilts |
+| Zoom | Mouse wheel, toward the cursor (also over the HUD and minimap); trackpad pinch works too |
+| Camera | Home flies to your keep or army, T follows the selection, O cinematic orbit |
+| Select | Left-click or drag a box; Shift adds, Ctrl removes; Alt+click selects all of that type on screen; Ctrl+A the whole army |
+| Groups | Ctrl+1-9 to set, 1-9 to recall (twice to fly there) |
+| Order | Right-click: move, attack, gather, build, garrison or repair depending on the target; double right-click runs |
+| Battle line | Right-drag sets width and facing; turn the wheel while dragging to cycle layouts (in order, wings, screen, two lines) |
+| Direction of attack | Alt+right-drag on an enemy draws the arrow your men attack along (flank or rear charges) |
+| Path / attack-move | Ctrl+right-drag marches along a drawn path; Ctrl+right-click attack-moves |
+| Queue | Shift+any order (shown as numbered pennants) |
+| Command wheel | Hold Tab, point, release |
+| Formations | Z line, X column, V wedge, L loose order |
+| Missiles | F hold fire / fire at will; Ctrl+F looses fire arrows (limited volleys; dry grass and brush catch and spread) |
+| Stances | K stance, G guard, R run/walk, H halt, Delete twice to disband |
+| Build | Pick a building in the worker panel, wheel or , . to rotate, click to place (Shift keeps placing); drag for walls. Buildings rise in stages as workers build them |
+| Game | Space or P pause, - / = game speed, . next idle worker, F1 field manual, F2 unit roster, F3 floating banners, Esc menu |
 
-**Take the field (embodied)**: select a regiment and press **B**.
+The camera, zoom speed, zoom toward cursor and invert zoom are in Settings → Camera.
+
+**Take the field (embodied)**: double-click any soldier to become him, or select a regiment and press **B**.
 
 | Action | Keys |
 |---|---|
@@ -107,5 +130,11 @@ Audio volumes, graphics quality, gore, camera and key options are saved in `user
   - `--campaign-test siege|field|join|api` stages an encounter.
   - `--cshot file.png --cshot-at S` takes a screenshot.
   - `--csim-stuck` logs parties that make no headway.
+  - `--cbench` prints campaign timings, including the UI refresh each day.
+- Test and debug flags for the battle systems:
+  - `--ui-test controls|zoom|rings|orders` runs the scripted controls tests; `--avatar-test` the embodied-combat tests.
+  - `--test-fire`, `--test-blaze N`, `--test-collapse TYPE` and `--fxdebug` exercise fire and destruction; `--test-engine` the siege engines.
+  - `--dbg-ram` traces rams approaching a gate; `--hitch` reports frame spikes; `--no-prewarm` skips the shader pre-warm.
+  - `cinema/README.md` covers the trailer tool; the 2-minute trailer renders to `Release/Trailer/`.
   - `campaign/CAMPAIGN.md` is the campaign contract and lists the map, sim and UI flags.
 - Measured on an RTX 4080 SUPER at 1920x1080: about 85 fps with 4,075 soldiers on the field.

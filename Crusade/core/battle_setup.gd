@@ -30,23 +30,34 @@ extends Resource
 @export var campaign_ref := {}  ## reserved for the grand-strategy layer
 
 
+## Default field hosts (~750 men a side at scale 1): every weight class and most of the roster.
+const FIELD_ARMIES := {
+	&"crusader": [
+		{"unit": &"KingsRetinue", "count": 1}, {"unit": &"Spearmen", "count": 4}, {"unit": &"HospitallerSergeants", "count": 1},
+		{"unit": &"Pilgrims", "count": 2}, {"unit": &"MenAtArms", "count": 2}, {"unit": &"DismountedKnights", "count": 1},
+		{"unit": &"Axemen", "count": 2}, {"unit": &"Archers", "count": 3}, {"unit": &"Crossbowmen", "count": 2},
+		{"unit": &"MaroniteArchers", "count": 1}, {"unit": &"ArmenianJavelins", "count": 1}, {"unit": &"Knights", "count": 2},
+		{"unit": &"Hospitallers", "count": 1}, {"unit": &"FrankishKnights", "count": 1}, {"unit": &"Sergeants", "count": 1},
+		{"unit": &"Turcopoles", "count": 1}, {"unit": &"Trebuchet", "count": 1}],
+	&"sultanate": [
+		{"unit": &"SultansHalqa", "count": 1}, {"unit": &"Ahdath", "count": 4}, {"unit": &"Mutatawwia", "count": 2},
+		{"unit": &"Daylami", "count": 1}, {"unit": &"Ghilman", "count": 2}, {"unit": &"Jandariya", "count": 2},
+		{"unit": &"Bowmen", "count": 3}, {"unit": &"ArabArchers", "count": 1}, {"unit": &"GhulamArchers", "count": 1},
+		{"unit": &"SyrianCrossbowmen", "count": 1}, {"unit": &"Naffatun", "count": 1}, {"unit": &"Mamluks", "count": 2},
+		{"unit": &"KurdishCavalry", "count": 1}, {"unit": &"TawashiLancers", "count": 1}, {"unit": &"HorseArchers", "count": 2},
+		{"unit": &"BedouinLancers", "count": 1}, {"unit": &"CamelArchers", "count": 1}, {"unit": &"CamelRiders", "count": 1},
+		{"unit": &"Mangonel", "count": 1}],
+}
+
+
 static func quick_field(scale := 1.0) -> BattleSetup:
 	var s := BattleSetup.new()
 	s.mode = &"field"
 	s.name = "Field of Blood"
 	s.army_scale = scale
 	s.sides = [
-		{"culture": &"crusader", "player": true, "ai": false, "army": [
-			{"unit": &"KingsRetinue", "count": 1}, {"unit": &"Spearmen", "count": 6},
-			{"unit": &"MenAtArms", "count": 4}, {"unit": &"Axemen", "count": 3},
-			{"unit": &"Archers", "count": 5}, {"unit": &"Knights", "count": 4},
-			{"unit": &"Sergeants", "count": 2}, {"unit": &"Trebuchet", "count": 1}]},
-		{"culture": &"sultanate", "player": false, "ai": true, "army": [
-			{"unit": &"SultansHalqa", "count": 1}, {"unit": &"Ahdath", "count": 6},
-			{"unit": &"Jandariya", "count": 3}, {"unit": &"Ghilman", "count": 3},
-			{"unit": &"Bowmen", "count": 5}, {"unit": &"Mamluks", "count": 3},
-			{"unit": &"HorseArchers", "count": 3}, {"unit": &"CamelArchers", "count": 2},
-			{"unit": &"Mangonel", "count": 1}]},
+		{"culture": &"crusader", "player": true, "ai": false, "army": FIELD_ARMIES[&"crusader"].duplicate(true)},
+		{"culture": &"sultanate", "player": false, "ai": true, "army": FIELD_ARMIES[&"sultanate"].duplicate(true)},
 	]
 	return s
 

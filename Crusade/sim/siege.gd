@@ -12,6 +12,17 @@ const CELL := 8.0
 const CREW := {"hp": 55.0, "armor": 2.0, "attack": 5.0, "defense": 5.0}
 const ARM_SWING := {&"Mangonel": 1.75, &"Trebuchet": 2.5}
 const ARM_TIME := {&"Mangonel": 0.35, &"Trebuchet": 0.9}
+## Uniform scale per engine model: the round-4 wall kit's walk is 6.0 m (parapet 7.1 m), so the
+## siege tower (bridge hinge 5.53 m in the model) stands 1.3x taller to drop its bridge on it.
+const PROP_SCALE := {&"SiegeTower": 1.3}
+## Battering ram vs gates: the log swings back RAM_BACK m and forward RAM_STRIKE m past rest, the
+## blow lands at RAM_HIT of the swing cycle. Gate doors (KingdomGate/SultanateGate models: LeftDoor/
+## RightDoor) sit in the passage at local z 0.24..0.47; the ram drives into the passage until the
+## log's head reaches them.
+const RAM_BACK := 1.1
+const RAM_STRIKE := 0.5
+const RAM_HIT := 0.65
+const GATE_DOOR_Z := Vector2(0.24, 0.47)   ## door plane, local z (-side, +side faces)
 
 var sim
 var en := 192
@@ -105,14 +116,14 @@ func _radius_for(prop: StringName) -> float:
 	if b is Dictionary:
 		var mn: Array = b.min
 		var mx: Array = b.max
-		return maxf(maxf(absf(mn[0]), absf(mx[0])), maxf(absf(mn[2]), absf(mx[2]))) * 0.9
+		return maxf(maxf(absf(mn[0]), absf(mx[0])), maxf(absf(mn[2]), absf(mx[2]))) * 0.9 * float(PROP_SCALE.get(prop, 1.0))
 	return {&"Ballista": 2.0, &"Mangonel": 2.4, &"Trebuchet": 3.6, &"BatteringRam": 2.8, &"SiegeTower": 2.6}.get(prop, 2.5)
 
 
 func _height_for(prop: StringName) -> float:
 	var b: Variant = _bounds.get(String(prop), null)
 	if b is Dictionary:
-		return float(b.max[1])
+		return float(b.max[1]) * float(PROP_SCALE.get(prop, 1.0))
 	return 4.0
 
 
@@ -124,6 +135,7 @@ func _make_node(e: SiegeEngine) -> void:
 	e.node = root
 	if ResourceLoader.exists(path):
 		var inst: Node3D = (load(path) as PackedScene).instantiate()
+		inst.scale = Vector3.ONE * float(PROP_SCALE.get(e.prop, 1.0))
 		root.add_child(inst)
 		var wheels: Array[Node3D] = []
 		_collect_parts(inst, e, wheels)
@@ -158,7 +170,7 @@ func _collect_parts(n: Node, e: SiegeEngine, wheels: Array[Node3D]) -> void:
 				base = nm.substr(0, us)
 			if base.begins_with("Wheel_"):
 				wheels.append(c)
-				e.user["sim.wheel_r"] = maxf(0.3, (c as Node3D).position.y)
+				e.user["sim.wheel_r"] = maxf(0.3, (c as Node3D).position.y) * float(PROP_SCALE.get(e.prop, 1.0))
 			else:
 				match base:
 					"Arm":
@@ -410,8 +422,13 @@ func _move(e: SiegeEngine, dt: float) -> void:
 
 
 func _free(e: SiegeEngine, p: Vector3) -> bool:
-	var b: int = sim.grid.block[sim.grid.cell_of(p.x, p.z)]
-	return b == 0 or (b == 2 and e.type == &"SiegeTower")
+	var k: int = sim.grid.cell_of(p.x, p.z)
+	var b: int = sim.grid.block[k]
+	if b == 0 or (b == 2 and e.type == &"SiegeTower"):
+		return true
+	# a ram on its final run may enter the passage of the gate it batters
+	return b == 2 and e.type == &"BatteringRam" and e.user.get("sim.ram_gate", null) != null \
+			and sim.grid.building_at_cell(k) == e.user["sim.ram_gate"]
 
 
 ## Insert a side-step waypoint (left or right of the blocked heading, whichever is free
@@ -496,16 +513,22 @@ func _animate(e: SiegeEngine, _dt: float, now: float) -> void:
 		&"BatteringRam":
 			var lg: Node3D = e.parts.get("log", null)
 			if lg:
+				# draw back, swing through to RAM_STRIKE at RAM_HIT of the cycle (the blow lands
+				# then, see _ram_swing), settle back to rest
 				var bt: float = now - float(e.user.get("sim.ram_t", -100.0))
 				var dz := 0.0
 				var cyc: float = e.def().get("melee_building", {}).get("reload", 3.5)
 				if bt < cyc:
 					var x3 := bt / cyc
-					if x3 < 0.65:
-						dz = -sin(x3 / 0.65 * PI * 0.5) * 1.1
+					var back := RAM_HIT - 0.12
+					if x3 < back:
+						dz = -sin(x3 / back * PI * 0.5) * RAM_BACK
+					elif x3 < RAM_HIT:
+						var y3 := (x3 - back) / (RAM_HIT - back)
+						dz = -RAM_BACK + y3 * y3 * (RAM_BACK + RAM_STRIKE)
 					else:
-						var y3 := (x3 - 0.65) / 0.35
-						dz = -1.1 + y3 * y3 * 2.0
+						var z3 := (x3 - RAM_HIT) / (1.0 - RAM_HIT)
+						dz = RAM_STRIKE * (1.0 - z3) * (1.0 - z3)
 				var t5: Transform3D = rest["log"]
 				lg.transform = Transform3D(t5.basis, t5.origin + Vector3(0, 0, dz))
 		&"SiegeTower":
@@ -619,7 +642,7 @@ func _logic(e: SiegeEngine, now: float) -> void:
 		dir = dir.normalized()
 		_path_to(e, aim - dir * rng * 0.85)
 		return
-	if not ordered:
+	if not ordered and r.fire_at_will:   # idle engines pick their own targets only when free to fire
 		var pick: Variant = _pick_target(e, rng)
 		if pick is Building:
 			t_b = pick
@@ -777,56 +800,199 @@ func _fire(e: SiegeEngine, aim: Vector3, t_b: Building, t_r: Troop, now: float) 
 func _logic_ram(e: SiegeEngine, tb: Building, now: float) -> void:
 	var r: Troop = e.crew
 	if r.order == Regiment.Order.MOVE:
+		_ram_reset(e)
 		_path_to(e, r.order_pos, r.run)
 		if not _moving(e) and e.pos.distance_to(r.order_pos) < 5.0:
 			if not r.next_order():
 				r.order = Regiment.Order.NONE
 		return
 	if tb == null:
-		# fire at will: nearest enemy gate or wall within 40 m
-		if Game.economy and r.order == Regiment.Order.NONE:
+		# fire at will: nearest enemy gate or wall within 40 m (hold fire keeps it idle)
+		if Game.economy and r.order == Regiment.Order.NONE and r.fire_at_will:
 			var best: Building = null
 			var bd := 1600.0
 			for b: Building in Game.economy.buildings:
 				if b.alive and Game.enemies(b.faction, e.faction) and b.is_wall():
 					var d2 := e.pos.distance_squared_to(b.pos)
+					# gates first: that is what a ram is for
+					if b.role() == &"gate":
+						d2 *= 0.4
 					if d2 < bd:
 						bd = d2
 						best = b
 			tb = best
 		if tb == null:
+			_ram_reset(e)
 			return
+	if e.user.get("sim.ram_tb", null) != tb:
+		_ram_reset(e)
+		e.user["sim.ram_tb"] = tb
+	if tb.role() == &"gate":
+		_ram_gate(e, tb, now)
+		return
 	var cp := tb.closest_point(e.pos)
 	var to := cp - e.pos
 	to.y = 0.0
 	var dist := to.length()
-	var front: float = 3.9
-	var b: Variant = _bounds.get(String(e.prop), null)
-	if b is Dictionary:
-		front = float(b.max[2]) + 0.4
+	var front := _ram_front(e)
 	# close enough, or pinned against the footprint's 2 m cells just short of it: ram it
 	var pinned: bool = dist < front + 3.0 and float(e.user.get("sim.blocked", 0.0)) > 0.4
+	_ram_dbg(e, now, "wall", cp, dist, front, pinned, tb)
 	if dist > front + 0.8 and not pinned:
 		_path_to(e, cp - to.normalized() * (front + 0.2))
 		return
 	_stop(e)
 	var want := atan2(to.x, to.z)
 	e.yaw += clampf(wrapf(want - e.yaw, -PI, PI), -0.05, 0.05)
+	_ram_swing(e, tb, cp + Vector3.UP * 1.6, now)
+
+
+## Gates: line up on the gate's axis outside it, drive straight into the passage until the log's
+## head (at full swing) meets the doors, then batter the doors.
+func _ram_gate(e: SiegeEngine, tb: Building, now: float) -> void:
+	var n := tb.basis() * Vector3(0, 0, 1)
+	var sgn := 1.0
+	if n.dot(e.pos - tb.pos) < 0.0:
+		n = -n
+		sgn = -1.0
+	var door_z: float = GATE_DOOR_Z.y if sgn > 0.0 else GATE_DOOR_Z.x
+	var reach := _ram_front(e) - 0.4 + RAM_STRIKE - 0.1   # rest tip + swing, slightly into the doors
+	var door := tb.pos + n * door_z
+	var stand := door + n * reach
+	stand.y = sim.grid.height(stand.x, stand.z)
+	var line_up := tb.pos + n * (tb.size.y * 0.5 + reach + 5.0)
+	line_up.y = sim.grid.height(line_up.x, line_up.z)
+	var off := e.pos - tb.pos
+	off.y = 0.0
+	var along := off.dot(n)
+	var lateral := (off - n * along).length()
+	var want := atan2(-n.x, -n.z)
+	var dyaw := wrapf(want - e.yaw, -PI, PI)
+	var stage: int = e.user.get("sim.ram_stage", 0)
+	var to_stand := Vector2(stand.x - e.pos.x, stand.z - e.pos.z).length()
+	var hit_at := Vector3(door.x, tb.pos.y + 1.6, door.z)
+	_ram_dbg(e, now, "gate stage %d along=%.1f lat=%.2f dyaw=%.2f to_stand=%.2f" % [stage, along, lateral, dyaw, to_stand], stand, to_stand, reach, false, tb)
+	match stage:
+		0:   # get onto the axis, outside
+			if lateral < 0.8 and along > tb.size.y * 0.5 + reach - 1.0 and along < tb.size.y * 0.5 + reach + 9.0:
+				e.user["sim.ram_stage"] = 1
+				_stop(e)
+				return
+			if not _moving(e) and Vector2(line_up.x - e.pos.x, line_up.z - e.pos.z).length() < 2.5:
+				e.user["sim.ram_stage"] = 1
+				return
+			if not _moving(e) and float(e.user.get("sim.ram_wait", 0.0)) > 0.0 and now - float(e.user["sim.ram_wait"]) > 6.0:
+				# cannot reach the line-up point: batter from wherever we stand
+				e.user["sim.ram_stage"] = 3
+				return
+			if not _moving(e):
+				e.user["sim.ram_wait"] = now
+			_path_to(e, line_up)
+		1:   # square up, then roll straight in (the passage cells are open to this ram)
+			if absf(dyaw) > 0.08:
+				_stop(e)
+				e.yaw += clampf(dyaw, -0.06, 0.06)
+				return
+			e.user["sim.ram_gate"] = tb
+			e.user["sim.path"] = PackedVector3Array([e.pos, stand])
+			e.user["sim.path_i"] = 1
+			e.user["sim.dest"] = stand
+			e.user["sim.detoured"] = true   # no side-steps on the final run
+			e.user["sim.run"] = false
+			e.user["sim.ram_run_t"] = now
+			e.user["sim.ram_stage"] = 2
+		2:   # rolling in
+			if to_stand < 0.4 or (not _moving(e) and to_stand < 1.2):
+				_stop(e)
+				e.user["sim.ram_stage"] = 4
+			elif not _moving(e) or now - float(e.user.get("sim.ram_run_t", now)) > 30.0:
+				# blocked short of the doors: batter from here
+				_stop(e)
+				e.user["sim.ram_stage"] = 3
+		3:   # fallback: ram the facade from where it stands
+			_stop(e)
+			e.yaw += clampf(dyaw, -0.05, 0.05)
+			_ram_swing(e, tb, tb.closest_point(e.pos) + Vector3.UP * 1.6, now)
+		4:   # at the doors
+			e.yaw += clampf(dyaw, -0.05, 0.05)
+			_ram_swing(e, tb, hit_at, now)
+
+
+func _ram_front(e: SiegeEngine) -> float:
+	var b: Variant = _bounds.get(String(e.prop), null)
+	return float(b.max[2]) + 0.4 if b is Dictionary else 3.9
+
+
+func _ram_reset(e: SiegeEngine) -> void:
+	e.user["sim.ram_stage"] = 0
+	e.user["sim.ram_wait"] = 0.0
+	e.user.erase("sim.ram_gate")
+	e.user.erase("sim.ram_tb")
+
+
+func _ram_dbg(e: SiegeEngine, now: float, what: String, p: Vector3, dist: float, front: float, pinned: bool, tb: Building) -> void:
+	if Game.args.has("dbg-ram") and now - float(e.user.get("dbg_t", -9.0)) > 2.0:
+		e.user["dbg_t"] = now
+		print("DBGRAM t=%.0f %s %s pos=%s p=%s dist=%.1f front=%.1f blocked=%.2f pinned=%s moving=%s tb=%s hp=%.0f" % [now, e.prop, what, e.pos.snapped(Vector3.ONE * 0.01), p.snapped(Vector3.ONE * 0.01), dist, front, float(e.user.get("sim.blocked", 0.0)), pinned, _moving(e), tb.type, tb.hp])
+
+
+## One blow: the log swings (see _animate) and the damage lands when it strikes.
+func _ram_swing(e: SiegeEngine, tb: Building, hit_at: Vector3, now: float, forced := false) -> bool:
 	var mb: Dictionary = e.def().get("melee_building", {"damage": 300.0, "reload": 3.5})
-	var cyc: float = mb.get("reload", 3.5) / maxf(0.3, _crew_factor(e))
+	var anim: float = mb.get("reload", 3.5)
+	var cyc: float = anim / maxf(0.3, _crew_factor(e))
 	var last: float = e.user.get("sim.ram_t", -100.0)
-	if now - last >= cyc and _crew_factor(e) > 0.0:
-		e.user["sim.ram_t"] = now
-		var hit_at := cp + Vector3.UP * 1.6
-		get_tree().create_timer(cyc * 0.65 if cyc < 6.0 else 2.2, false).timeout.connect(func() -> void:
-			if e.alive and tb.alive and Game.economy:
-				Game.economy.damage_building(tb, float(mb.get("damage", 300.0)), hit_at, &"crush", e.faction)
-				if Game.audio:
-					Game.audio.play(&"ram_hit", hit_at, 3.0)
-				if Game.fx:
-					Game.fx.shake(hit_at, 0.15)
-					Game.fx.debris(hit_at, 4, 0.3, &"wood" if tb.role() == &"gate" else &"stone", 4.0))
-		Game.engine_fired.emit(e)
+	if not forced and (now - last < cyc or _crew_factor(e) <= 0.0):
+		return false
+	e.user["sim.ram_t"] = now
+	get_tree().create_timer(anim * RAM_HIT, false).timeout.connect(func() -> void:
+		if e.alive and tb.alive and Game.economy:
+			Game.economy.damage_building(tb, float(mb.get("damage", 300.0)), hit_at, &"crush", e.faction)
+			if Game.audio:
+				Game.audio.play(&"ram_hit", hit_at, 3.0)
+			if Game.fx:
+				Game.fx.shake(hit_at, 0.15)
+				Game.fx.debris(hit_at, 4, 0.3, &"wood" if tb.role() == &"gate" else &"stone", 4.0))
+	Game.engine_fired.emit(e)
+	return true
+
+
+## Scripted shot (SimApi.engine_fire_now): loose now at aim, ignoring reload, deployment and ammo
+## (a ram swings at the building it is battering, or the nearest enemy wall piece within reach).
+func fire_now(e: SiegeEngine, aim: Vector3) -> bool:
+	if e == null or not e.alive:
+		return false
+	var now := Game.time
+	match e.type:
+		&"BatteringRam":
+			var tb: Building = e.user.get("sim.ram_tb", null)
+			if tb == null or not tb.alive:
+				tb = null
+				var bd := INF
+				if Game.economy:
+					for b: Building in Game.economy.buildings:
+						if b.alive and b.is_wall() and Game.enemies(b.faction, e.faction):
+							var cq := b.closest_point(e.pos)
+							var dd := Vector2(cq.x - e.pos.x, cq.z - e.pos.z).length()
+							if dd < _ram_front(e) + 4.0 and dd < bd:
+								bd = dd
+								tb = b
+			if tb == null:
+				return false
+			var at := aim if aim != Vector3.INF else tb.closest_point(e.pos) + Vector3.UP * 1.6
+			return _ram_swing(e, tb, at, now, true)
+		&"SiegeTower":
+			return false
+	var d: Dictionary = e.def()
+	if not d.has("missile"):
+		return false
+	var to := aim - e.pos
+	e.yaw = atan2(to.x, to.z)
+	e.deployed = true
+	e.user["sim.ammo"] = maxi(1, int(e.user.get("sim.ammo", 0)))
+	var t_b: Building = sim.grid.building_at_cell(sim.grid.cell_of(aim.x, aim.z))
+	_fire(e, aim, t_b, null, now)
+	return true
 
 
 # ----------------------------------------------------------------------------- siege tower

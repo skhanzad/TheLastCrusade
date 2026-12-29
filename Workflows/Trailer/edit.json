@@ -1,0 +1,53 @@
+{
+  "_doc": "The cut. Entries play in order. {seq, shot: name prefix, start: s after the shot's in-point (or 'sync': s relative to its sync frame), dur: s (default: to the out-point), sfx_db}. {black: s} inserts black. Music: score/trailer_score.wav from music.start (s), gain_db, fades, duck [[t0, t1, db]].",
+  "out": "Release/Trailer/TheLastCrusade_Trailer_draft.mp4",
+  "music": {"file": "score/trailer_score.wav", "start": 0.0, "gain_db": -4.0, "fade_in": 0.3, "end": 121.5, "fade_out": 1.5,
+            "duck": [[46.6, 53.0, -5.0], [80.5, 82.4, -5.0], [86.2, 92.8, -5.0], [100.0, 102.8, -5.0], [106.9, 114.2, -6.0]]},
+  "sfx": {"gain_db": 1.0},
+  "edit": [
+    {"black": 0.6},
+    {"seq": "dawn", "shot": "A1", "dur": 5.0, "sfx_db": -6},
+    {"seq": "dawn", "shot": "A2", "start": 0.3, "dur": 3.0, "sfx_db": -4},
+    {"seq": "dawn", "shot": "A3", "start": 0.4, "dur": 3.2},
+    {"seq": "dawn", "shot": "A4", "start": 0.2, "dur": 2.6},
+    {"seq": "dawn", "shot": "A5", "start": 0.4, "dur": 3.4},
+
+    {"seq": "field", "shot": "B1", "dur": 4.4},
+    {"seq": "field", "shot": "B2", "start": 0.4, "dur": 2.6},
+    {"seq": "field", "shot": "B3", "start": 0.4, "dur": 2.2},
+    {"seq": "field", "shot": "B4", "start": 0.3, "dur": 2.6},
+    {"seq": "field", "shot": "B5", "start": 0.4, "dur": 2.0},
+    {"seq": "field", "shot": "B8", "start": 0.2, "dur": 4.4},
+    {"seq": "field", "shot": "B7", "start": 0.3, "dur": 2.4},
+    {"seq": "field", "shot": "B9", "start": 0.4, "dur": 2.0},
+    {"seq": "field", "shot": "B14", "start": 0.2, "dur": 2.2},
+    {"seq": "field", "shot": "B15", "start": 2.0, "dur": 2.4},
+    {"seq": "field", "shot": "B10", "sync": -2.2, "dur": 4.6, "sfx_db": 2},
+    {"seq": "field", "shot": "B11", "sync": -1.4, "dur": 3.4, "sfx_db": 2},
+    {"seq": "field", "shot": "B12", "start": 0.3, "dur": 2.2},
+    {"seq": "field", "shot": "B13", "start": 0.2, "dur": 2.0},
+    {"seq": "field", "shot": "B16", "start": 0.3, "dur": 2.8},
+
+    {"seq": "dusk", "shot": "C1", "start": 0.6, "dur": 3.2},
+    {"seq": "dusk", "shot": "C2", "start": 0.2, "dur": 2.4},
+    {"seq": "dusk", "shot": "C3", "start": 0.4, "dur": 3.2},
+    {"seq": "dusk", "shot": "C4", "start": 0.4, "dur": 3.0},
+
+    {"seq": "siege", "shot": "D1", "dur": 4.8},
+    {"seq": "siege", "shot": "D2", "sync": -1.2, "dur": 3.2},
+    {"seq": "siege", "shot": "D3", "sync": -1.1, "dur": 2.8, "sfx_db": 2},
+    {"seq": "siege", "shot": "D4", "sync": -2.0, "dur": 3.0},
+    {"seq": "siege", "shot": "D6", "sync": -1.0, "dur": 3.2, "sfx_db": 2},
+    {"seq": "siege", "shot": "D7", "sync": -0.8, "dur": 4.2, "sfx_db": 3},
+    {"seq": "siege", "shot": "D8", "start": 0.5, "dur": 2.8},
+
+    {"seq": "night", "shot": "E1", "dur": 4.0},
+    {"seq": "night", "shot": "E3", "sync": -0.5, "dur": 4.0, "sfx_db": 3},
+    {"seq": "night", "shot": "E4", "start": 0.3, "dur": 2.8},
+
+    {"seq": "aftermath", "shot": "F1", "dur": 4.6},
+    {"seq": "aftermath", "shot": "F2", "start": 0.3, "dur": 3.2},
+    {"seq": "aftermath", "shot": "F3", "dur": 7.0, "sfx_db": -8},
+    {"black": 0.8}
+  ]
+}

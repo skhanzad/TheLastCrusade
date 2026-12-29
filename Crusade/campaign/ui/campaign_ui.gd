@@ -552,7 +552,10 @@ func _on_party_destroyed(p: Party) -> void:
 
 
 func _on_day(_d: int) -> void:
+	var t0 := Time.get_ticks_usec()
 	refresh()
+	if Game.args.has("cbench"):
+		print("CBENCH ui day refresh %.2f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
 
 
 func _on_portrait(_key: StringName) -> void:

@@ -4,27 +4,32 @@
 // render/crowd.gd). The 12 "transform" floats are NOT a transform: they are raw data read
 // through MODEL_MATRIX[col][row] (buffer float k = row k/4, col k%4) and the shader builds the
 // world transform itself (render_mode skip_vertex_transform). Batches use a custom AABB.
-//   0 pos.x   1 pos.y   2 pos.z   3 yaw
+//   0 pos.x   1 pos.y   2 pos.z   3 yaw + 8 * round(yaw rate * 24)   (display yaw and its rate, rad/s)
 //   4 vel.x   5 vel.z   6 write time (game_time)   7 packed A
-//   8 clip t0 9 clip speed 10 prev clip local time 11 packed B
+//   8 clip t0 9 clip speed 10 prev clip local time at t0 11 packed B
 //   COLOR  = tint (multiplied with vertex colour by Godot)
-//   CUSTOM = mount clip t0, mount speed, mount prev local time, packed C   (riders only)
+//   CUSTOM = riders: mount clip t0, mount speed, mount prev local time at t0, packed C
+//            foot soldiers: x = current clip local time at t0 (phase offset), yzw unused
 // packed A: gore 0-2 | highlight 3-6 | blood 7-13 | rider 14 | dead 15 | hidden 16 |
 //           mount type 17-18 | fall side 19 | seed 20-23
-// packed B / C: clip 0-4 | prev clip 5-9 | no-blend 10
+// packed B / C: clip 0-4 | prev clip 5-9 | no-blend 10 | blend time index 11-13 | prev speed*256 14-23
+// Cross-fades: the previous clip keeps playing (at its own speed) under the new one, which fades in
+// over BLEND_DUR[index] with an ease curve. t0 may lie in the future (a scheduled start, e.g. a
+// parry timed to meet a blow): the old clip simply runs on until then.
 
 global uniform float game_time;
 
-uniform sampler2D anim_tex : filter_nearest, repeat_disable;
+uniform sampler2D anim_tex : filter_linear, repeat_disable;   // RGBA16F; rows = frames, filtered along y
 uniform vec4 clips[32];                 // x start row, y frames, z flags (1 loop, 2 proc death), w frames/s
-uniform sampler2D mount_tex : filter_nearest, repeat_disable;
+uniform sampler2D mount_tex : filter_linear, repeat_disable;
 uniform vec4 mount_clips[32];           // [mount type * 8 + clip]
 uniform vec4 mount_seat[4];             // xyz rider offset (hips -> seat), w seat bind in mount rig
 uniform ivec4 gore_masks;               // bind bit masks: x head, y right arm, z left arm
 uniform vec4 gore_joint[3];             // rest joint each part collapses to (xyz), w its bind
 uniform vec4 hand_joint[2];             // rest hand joints (weapon blood), w bind
 uniform vec4 hl_palette[16];
-uniform float blend_time = 0.15;
+uniform float blend_time = 0.15;       // legacy (the per-transition BLEND_DUR table is used)
+uniform float lean_gain = 0.045;        // body roll into turns: rad per (rad/s * m/s)
 uniform float is_mount = 0.0;
 uniform float body_height = 1.8;
 uniform float blood_strength = 1.0;
@@ -43,7 +48,10 @@ varying vec3 v_rest;
 varying float v_stump;
 varying float v_weapon;
 
-void clip_frames(vec4 ci, float lt, out int ra, out int rb, out float f) {
+const float BLEND_DUR[8] = float[8](0.08, 0.12, 0.16, 0.2, 0.25, 0.3, 0.4, 0.5);
+
+// Texture row coordinate (fractional: the sampler interpolates between baked frames).
+float clip_row(vec4 ci, float lt) {
 	float n = ci.y;
 	float fr = lt * ci.w;
 	if (n < 1.5) {
@@ -53,39 +61,43 @@ void clip_frames(vec4 ci, float lt, out int ra, out int rb, out float f) {
 	} else {
 		fr = clamp(fr, 0.0, n - 1.0);
 	}
-	float fl = floor(fr);
-	f = fr - fl;
-	ra = int(ci.x + fl);
-	rb = int(ci.x + min(fl + 1.0, max(n - 1.0, 0.0)));
 	if (frame_interp < 0.5) {
-		ra = (f > 0.5) ? rb : ra;
-		f = 0.0;
+		fr = floor(fr + 0.5);
 	}
+	return ci.x + fr;
 }
 
-void fetch_rows(sampler2D tex, int ra, int rb, float f, int b, out vec4 r0, out vec4 r1, out vec4 r2) {
-	ivec2 pa = ivec2(b * 3, ra);
-	r0 = texelFetch(tex, pa, 0);
-	r1 = texelFetch(tex, pa + ivec2(1, 0), 0);
-	r2 = texelFetch(tex, pa + ivec2(2, 0), 0);
-	if (f > 0.0001) {
-		ivec2 pb = ivec2(b * 3, rb);
-		r0 = mix(r0, texelFetch(tex, pb, 0), f);
-		r1 = mix(r1, texelFetch(tex, pb + ivec2(1, 0), 0), f);
-		r2 = mix(r2, texelFetch(tex, pb + ivec2(2, 0), 0), f);
-	}
+void fetch_rows(sampler2D tex, float row, int b, out vec4 r0, out vec4 r1, out vec4 r2) {
+	vec2 inv = 1.0 / vec2(textureSize(tex, 0));
+	float v = (row + 0.5) * inv.y;
+	float u = (float(b * 3) + 0.5) * inv.x;
+	r0 = textureLod(tex, vec2(u, v), 0.0);
+	r1 = textureLod(tex, vec2(u + inv.x, v), 0.0);
+	r2 = textureLod(tex, vec2(u + 2.0 * inv.x, v), 0.0);
 }
 
-// Current pose rows of bind b: current clip, cross-faded from the frozen previous pose.
-void pose_rows(int b, int ra, int rb, float f, int pa_, int pb_, float pf, float bw, out vec4 r0, out vec4 r1, out vec4 r2) {
-	fetch_rows(anim_tex, ra, rb, f, b, r0, r1, r2);
+// Current pose rows of bind b: the current clip cross-faded over the still-running previous one.
+void pose_rows(int b, float row, float prow, float bw, out vec4 r0, out vec4 r1, out vec4 r2) {
+	fetch_rows(anim_tex, row, b, r0, r1, r2);
 	if (bw < 1.0) {
 		vec4 q0; vec4 q1; vec4 q2;
-		fetch_rows(anim_tex, pa_, pb_, pf, b, q0, q1, q2);
+		fetch_rows(anim_tex, prow, b, q0, q1, q2);
 		r0 = mix(q0, r0, bw);
 		r1 = mix(q1, r1, bw);
 		r2 = mix(q2, r2, bw);
 	}
+}
+
+// Blend weight of the current clip and the previous clip's row, from a packed clip word.
+float blend_weight(uint pk, float rel) {
+	if ((pk & 1024u) != 0u) {
+		return 1.0;
+	}
+	return smoothstep(0.0, 1.0, rel / BLEND_DUR[int((pk >> 11u) & 7u)]);
+}
+
+float prev_speed(uint pk) {
+	return float((pk >> 14u) & 1023u) / 256.0;
 }
 
 vec3 xf(vec4 r0, vec4 r1, vec4 r2, vec3 p) {
@@ -106,19 +118,20 @@ void vertex() {
 	v_weapon = 0.0;
 	v_fx = vec4(float((pa >> 7u) & 127u) / 127.0 * blood_strength, float((pa >> 3u) & 15u), float((pa >> 20u) & 15u), 0.0);
 
-	// --- current / previous clip frames ---------------------------------------
+	// --- current / previous clip rows -----------------------------------------
 	float t0 = MODEL_MATRIX[0][2];
 	float spd = MODEL_MATRIX[1][2];
-	float since = max(game_time - t0, 0.0);
+	float rel = game_time - t0;
+	float since = max(rel, 0.0);
 	int clip = int(pb & 31u);
-	int prev = int((pb >> 5u) & 31u);
 	vec4 ci = clips[clip];
-	int ra; int rb; float f;
-	clip_frames(ci, since * spd, ra, rb, f);
-	float bw = ((pb & 1024u) != 0u) ? 1.0 : clamp(since / blend_time, 0.0, 1.0);
-	int qa = ra; int qb = rb; float qf = f;
+	// foot soldiers: CUSTOM.x = the clip's local time at t0 (foot-phase sync, speed rebases)
+	float ofs = ((pa & 16384u) == 0u) ? INSTANCE_CUSTOM.x : 0.0;
+	float row = clip_row(ci, ofs + since * spd);
+	float bw = blend_weight(pb, rel);
+	float prow = row;
 	if (bw < 1.0) {
-		clip_frames(clips[prev], MODEL_MATRIX[2][2], qa, qb, qf);
+		prow = clip_row(clips[int((pb >> 5u) & 31u)], MODEL_MATRIX[2][2] + rel * prev_speed(pb));
 	}
 
 	// --- linear blend skinning --------------------------------------------------
@@ -132,7 +145,7 @@ void vertex() {
 		}
 		int b = int(BONE_INDICES[i]);
 		vec4 r0; vec4 r1; vec4 r2;
-		pose_rows(b, ra, rb, f, qa, qb, qf, bw, r0, r1, r2);
+		pose_rows(b, row, prow, bw, r0, r1, r2);
 		R0 += r0 * w;
 		R1 += r1 * w;
 		R2 += r2 * w;
@@ -148,6 +161,10 @@ void vertex() {
 		}
 	}
 	vec3 pos = xf(R0, R1, R2, VERTEX);
+	// long hems and deep crouches: cloth that would pass below the soles piles on the ground instead (foot soldiers)
+	if (is_mount < 0.5 && (pa & 16384u) == 0u) {
+		pos.y = max(pos.y, 0.0);
+	}
 	vec3 nrm = xv(R0, R1, R2, NORMAL);
 	vec3 tan = xv(R0, R1, R2, TANGENT);
 	vec3 bin = xv(R0, R1, R2, BINORMAL);
@@ -164,7 +181,7 @@ void vertex() {
 		}
 		if (g >= 0 && gore_joint[g].w >= 0.0) {
 			vec4 j0; vec4 j1; vec4 j2;
-			pose_rows(int(gore_joint[g].w), ra, rb, f, qa, qb, qf, bw, j0, j1, j2);
+			pose_rows(int(gore_joint[g].w), row, prow, bw, j0, j1, j2);
 			vec3 jp = xf(j0, j1, j2, gore_joint[g].xyz);
 			float c = smoothstep(0.3, 0.62, best);
 			pos = mix(pos, jp, c);
@@ -201,17 +218,13 @@ void vertex() {
 		vec4 seat = mount_seat[mt];
 		if ((pa & 32768u) == 0u) {
 			uint pc = uint(INSTANCE_CUSTOM.w);
-			float msince = max(game_time - INSTANCE_CUSTOM.x, 0.0);
-			int ma; int mb; float mf;
-			clip_frames(mount_clips[mt * 8 + int(pc & 31u)], msince * INSTANCE_CUSTOM.y, ma, mb, mf);
+			float mrel = game_time - INSTANCE_CUSTOM.x;
 			vec4 s0; vec4 s1; vec4 s2;
-			fetch_rows(mount_tex, ma, mb, mf, int(seat.w), s0, s1, s2);
-			float mbw = ((pc & 1024u) != 0u) ? 1.0 : clamp(msince / blend_time, 0.0, 1.0);
+			fetch_rows(mount_tex, clip_row(mount_clips[mt * 8 + int(pc & 31u)], max(mrel, 0.0) * INSTANCE_CUSTOM.y), int(seat.w), s0, s1, s2);
+			float mbw = blend_weight(pc, mrel);
 			if (mbw < 1.0) {
-				int na; int nb; float nf;
-				clip_frames(mount_clips[mt * 8 + int((pc >> 5u) & 31u)], INSTANCE_CUSTOM.z, na, nb, nf);
 				vec4 p0; vec4 p1; vec4 p2;
-				fetch_rows(mount_tex, na, nb, nf, int(seat.w), p0, p1, p2);
+				fetch_rows(mount_tex, clip_row(mount_clips[mt * 8 + int((pc >> 5u) & 31u)], INSTANCE_CUSTOM.z + mrel * prev_speed(pc)), int(seat.w), p0, p1, p2);
 				s0 = mix(p0, s0, mbw); s1 = mix(p1, s1, mbw); s2 = mix(p2, s2, mbw);
 			}
 			pos = xf(s0, s1, s2, pos + seat.xyz);
@@ -225,14 +238,27 @@ void vertex() {
 		}
 	}
 
-	// --- world transform (with velocity extrapolation between staggered updates) ------
-	float yaw = MODEL_MATRIX[3][0];
+	// --- world transform: position and yaw extrapolated between staggered updates; the body
+	// leans into turns (same for a rider and his mount: both get identical yaw/velocity data) ---
+	float dt = clamp(game_time - MODEL_MATRIX[2][1], 0.0, 0.75);   // covers FAR stagger x4 at low fps / high timescale
+	float yv = MODEL_MATRIX[3][0];
+	float yq = round(yv * 0.125);
+	float yrate = yq / 24.0;
+	float yaw = yv - 8.0 * yq + yrate * min(dt, 0.35);
+	vec2 vel = vec2(MODEL_MATRIX[0][1], MODEL_MATRIX[1][1]);
+	float lean = clamp(-yrate * length(vel) * lean_gain, -0.21, 0.21);
+	if (abs(lean) > 0.002) {
+		float cl = cos(lean); float sl = sin(lean);
+		pos = vec3(cl * pos.x - sl * pos.y, sl * pos.x + cl * pos.y, pos.z);
+		nrm = vec3(cl * nrm.x - sl * nrm.y, sl * nrm.x + cl * nrm.y, nrm.z);
+		tan = vec3(cl * tan.x - sl * tan.y, sl * tan.x + cl * tan.y, tan.z);
+		bin = vec3(cl * bin.x - sl * bin.y, sl * bin.x + cl * bin.y, bin.z);
+	}
 	float cy = cos(yaw);
 	float sy = sin(yaw);
 	mat3 rot = mat3(vec3(cy, 0.0, -sy), vec3(0.0, 1.0, 0.0), vec3(sy, 0.0, cy));
-	float dt = clamp(game_time - MODEL_MATRIX[2][1], 0.0, 0.75);   // covers FAR stagger x4 at low fps / high timescale
 	vec3 origin = vec3(MODEL_MATRIX[0][0], MODEL_MATRIX[1][0], MODEL_MATRIX[2][0]);
-	origin.xz += vec2(MODEL_MATRIX[0][1], MODEL_MATRIX[1][1]) * dt;
+	origin.xz += vel * dt;
 	vec3 world = rot * pos + origin;
 	if ((pa & 65536u) != 0u) {
 		world = vec3(0.0, -10000.0, 0.0);

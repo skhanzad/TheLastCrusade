@@ -49,6 +49,7 @@ var marc := true
 var mreload := 4.0
 var discipline := 1.0
 var mass := 80.0
+var tire := 1.0                 ## fatigue gain multiplier = 1 / Defs "stamina" (heavies tire faster)
 
 # combat
 var foes: Array = []            ## nearby enemy regiments (sorted by distance)

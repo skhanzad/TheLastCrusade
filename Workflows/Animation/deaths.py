@@ -10,7 +10,7 @@ def death_clips(ctx):
     w0 = world_hands(ctx, rest_v(ctx))
     kl = ctx.kl
 
-    def flat(sd, aim, arm=None):
+    def flat(sd, aim, arm=None, flip=False):
         # prop lying flat: axis horizontal, edge horizontal (blade / bow / axe-bit flat on the ground).
         # With the arm direction given, the axis is made perpendicular to the (horizontal) forearm line,
         # which is the natural grip angle, so the capped wrist can actually reach it.
@@ -22,7 +22,7 @@ def death_clips(ctx):
         e = nrm(np.cross(V(0, 1, 0), a))
         if ctx.r.prop[sd]['kind'] == 'shield':
             e = V(0, 1, 0)          # shield: outward face up, lying on the forearm
-        return {'wa' + sd: a, 'we' + sd: e}
+        return {'wa' + sd: a, 'we' + sd: -e if flip else e}
     long_prop = ctx.r.prop['R']['kind'] in ('shaft',) or ctx.two
     # ------------------------------------------------------------------ Death1: backward
     T1, g1 = 1.5, 0.78
@@ -68,7 +68,7 @@ def death_clips(ctx):
         K(T2, hips=V(0.04, -0.80 * kl, 0.53 * kl)),
     ]
     if ctx.cls == 'bow':
-        b1[3].update(flat('L', V(0.3, 0.0, -1.0)))
+        b1[3].update(flat('L', V(0.3, 0.0, -1.0), flip=True))   # bow flat, string side the wrist can reach
     if ctx.two:
         # two-handed weapons stay clasped in front of the chest (effigy pose on the back; under the body face-down)
         for seq in (a1, b1):

@@ -248,7 +248,7 @@ func _build_none() -> void:
 	grid.add_child(_chip("Recentre", "Home", "Fly to your keep (or your army in a field battle)", func() -> void: cmd.focus_home(), false, false))
 	grid.add_child(_chip("Key map", "F1", "Show all controls", func() -> void: hud.show_help(true), false, false))
 	_body.add_child(grid)
-	var tip := Style.label("Left-drag to select · right-click to order · right-drag to draw a battle line", 15, Style.TEXT_DIM, &"italic")
+	var tip := Style.label("Right-drag: battle line · Alt+right-drag: direction of attack · Ctrl+right-drag: march path · hold Tab: orders", 15, Style.TEXT_DIM, &"italic")
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip.custom_minimum_size.x = W - 40
 	_body.add_child(tip)
@@ -311,29 +311,55 @@ func _build_regiments(regs: Array) -> void:
 	var fire := true
 	var guard := true
 	var loose := true
+	var wedge := true
+	var line := true
+	var column := true
 	for x: Regiment in regs:
-		if x.def().has("missile"):
+		if x.def().has("missile") and x.role() != &"siege":
 			any_ranged = true
 		run = run and x.user.get("ui.run", false)
 		fire = fire and x.fire_at_will
 		guard = guard and x.stance == Regiment.Stance.HOLD_GROUND
 		loose = loose and x.loose
+		var fm: StringName = cmd.formation_of(x)
+		wedge = wedge and fm == &"wedge"
+		line = line and fm == &"line" and not x.loose
+		column = column and fm == &"column" and not x.loose
 	var g := GridContainer.new()
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 4)
 	g.add_theme_constant_override("v_separation", 4)
 	g.add_child(_chip("» Run", "R", "Run to orders (double right-click also runs)", func() -> void: cmd.toggle_run(), run))
 	if any_ranged:
-		g.add_child(_chip("➹ Fire", "F", "Fire at will", func() -> void: cmd.toggle_fire(), fire))
+		g.add_child(_chip("✖ Hold", "F", "Hold fire / fire at will (F)", func() -> void: cmd.toggle_fire(), not fire))
 	g.add_child(_chip("⛨ Guard", "G", "Hold ground: never chase", func() -> void: cmd.toggle_guard(), guard))
-	g.add_child(_chip("❖ Loose", "L", "Loose formation: fewer arrow casualties", func() -> void: cmd.toggle_loose(), loose))
 	g.add_child(_chip("■ Halt", "H", "Stop where you stand", func() -> void: cmd.halt(), false, false))
-	g.add_child(_chip("◎ Follow", "T", "Camera follows the selection", func() -> void: cmd.toggle_follow(), cmd.follow_selected))
+	if not any_ranged:
+		g.add_child(_chip("⌖ Follow", "T", "Camera follows the selection (O: cinematic orbit)", func() -> void: cmd.toggle_follow(), cmd.follow_selected))
+	# formation presets
+	g.add_child(_chip("▬ Line", "Z", "Line: a broad front, 3 ranks (2 for horse and archers)", func() -> void: cmd.set_formation(&"line"), line))
+	g.add_child(_chip("▮ Column", "X", "Column: a narrow, deep block for roads, gaps and fords", func() -> void: cmd.set_formation(&"column"), column))
+	g.add_child(_chip("▲ Wedge", "V", "Wedge: the point leads; cavalry punch through a line", func() -> void: cmd.set_formation(&"wedge"), wedge))
+	g.add_child(_chip("❖ Loose", "L", "Loose order: fewer arrow casualties, weaker in melee", func() -> void: cmd.set_formation(&"loose"), loose))
+	# ability, stance, camera, disband
+	if any_ranged:
+		var fa: Dictionary = cmd.fire_arrow_state()
+		var fb := _chip("☄ Fire %d" % int(fa.ammo), "", "Fire arrows (Ctrl+F): set thatch, brush and siege works alight. %d volleys left." % int(fa.ammo),
+			func() -> void: cmd.toggle_fire_arrows(), int(fa.on) > 0)
+		fb.disabled = int(fa.ammo) <= 0
+		if int(fa.ammo) > 0:
+			fb.add_theme_color_override("font_color", Color(1.0, 0.68, 0.32))
+		_live["fire_arrows"] = fb
+		g.add_child(fb)
+	var st_name: String = cmd.stance_name(r)
+	g.add_child(_chip("⛉ " + st_name, "K", "Stance (K): Aggressive charges foes that come near · Defensive holds and fights back · Skirmish keeps missile troops at range", func() -> void: cmd.cycle_stance(), false, false))
+	if any_ranged:
+		g.add_child(_chip("⌖ Follow", "T", "Camera follows the selection (O: cinematic orbit)", func() -> void: cmd.toggle_follow(), cmd.follow_selected))
 	g.add_child(_chip("✖ Disband", "", "Disband (press Delete twice)", func() -> void: cmd.disband(), false, false))
 	_body.add_child(g)
 	var emb := Button.new()
 	emb.text = "⚔  Take the Field  ·  B"
-	emb.tooltip_text = "Embody a soldier of this regiment and fight in person"
+	emb.tooltip_text = "Embody a soldier of this regiment and fight in person.\nOr double-click any of your men on the field to fight as him."
 	emb.focus_mode = Control.FOCUS_NONE
 	emb.custom_minimum_size = Vector2(0, 40)
 	emb.add_theme_font_override("font", Style.font(&"title_bold"))
@@ -530,12 +556,14 @@ func _tick(delta: float) -> void:
 					(_live["ammo"] as ProgressBar).value = ammo / mx
 				if _live.has("fatigue"):
 					(_live["fatigue"] as ProgressBar).value = 1.0 - r.fatigue
+				_refresh_fire_chip(cmd)
 				_refresh_portrait(hud.portraits.unit_tex(r.type))
 			else:
 				var m := 0.0
 				for x: Regiment in regs:
 					m += x.morale
 				(_live["morale"] as ProgressBar).value = clampf(m / regs.size(), 0.0, 1.0)
+				_refresh_fire_chip(cmd)
 		&"workers":
 			for e in _build_btns:
 				var t: StringName = e.type
@@ -601,6 +629,16 @@ func _tick(delta: float) -> void:
 				(_live["none_Regiments"] as Label).text = str(regs.size())
 				(_live["none_Soldiers"] as Label).text = str(men)
 				(_live["none_Workers"] as Label).text = str(cmd.my_workers().size())
+
+
+func _refresh_fire_chip(cmd: Node) -> void:
+	if not _live.has("fire_arrows") or not is_instance_valid(_live["fire_arrows"]):
+		return
+	var fb: Button = _live["fire_arrows"]
+	var fa: Dictionary = cmd.fire_arrow_state()
+	fb.text = "☄ Fire %d" % int(fa.ammo)
+	fb.disabled = int(fa.ammo) <= 0
+	fb.set_pressed_no_signal(int(fa.on) > 0)
 
 
 func _refresh_portrait(tex: Texture2D) -> void:

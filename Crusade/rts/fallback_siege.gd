@@ -24,9 +24,17 @@ func tick(dt: float) -> void:
 		return
 	var step := _t
 	_t = 0.0
+	# Regiments crewing a live engine are handled by the sim's own siege logic (the ram
+	# rolls in and strikes on its own schedule); the fallback must not land extra blows.
+	var crewed := {}
+	for e in Game.sim.engines:
+		if e != null and e.alive and e.crew != null:
+			crewed[e.crew] = true
 	for r in Game.sim.regiments:
 		var b: Building = r.order_building
 		if b == null or not b.alive or b.faction == r.faction or r.routing:
+			continue
+		if crewed.has(r):
 			continue
 		if Game.time - float(b.user.get("rts.ext_hit", -1000.0)) < EXT_SILENCE:
 			continue

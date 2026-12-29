@@ -52,7 +52,9 @@ func on_projectile(kind: StringName, pos: Vector3, radius: float, _faction: int,
 		&"bolt":
 			impact(pos, Vector3.UP, surface, &"bolt", 0.6)
 		&"fire", &"naphtha", &"firepot", &"greek_fire":
-			explosion(pos, maxf(radius, 4.0), true)
+			# a clay pot of naphtha (Naffatun ~2 m splash) to an engine's fire pot (4 m): the
+			# burning pool and the grass fire it lights scale with the splash
+			explosion(pos, clampf(radius * 1.4, 2.5, 7.0), true)
 		&"carcass":
 			impact(pos, Vector3.UP, surface, &"stone", 1.5)
 			fx.blood.spray(pos + Vector3.UP * 0.5, Vector3.UP, 3.0, &"crush")
@@ -64,18 +66,31 @@ func on_projectile(kind: StringName, pos: Vector3, radius: float, _faction: int,
 			impact(pos, Vector3.UP, surface, kind, 1.0)
 
 
-## Fire arrow landing: a lick of flame and a short-lived burning spot.
+## Fire arrow landing: a burst of flame and glowing sparks, the pitch-soaked head burning on
+## where it stuck for a while, and on fuelled ground a chance to start a wildfire.
 func fire_arrow(pos: Vector3, surface: StringName) -> void:
 	if surface == &"water":
 		splash(pos, 0.2)
+		fx.fire.smoke_source(pos + Vector3.UP * 0.1, 0.3, 2.5, &"steam")
 		return
-	if fx.lod(pos, 40.0, 300.0) > 0.0:
-		for k in 4:
-			fx.parts.emit(P.FLAMES, pos + fx.rand_dir() * 0.15, Vector3.UP * rng.randf_range(0.8, 1.6), Color(1, 1, 1, 1),
-					rng.randf_range(0.35, 0.6), rng.randf_range(0.25, 0.45), -1000.0, 0.8)
-		spark(pos, Vector3.UP, 0.3)
-	if surface in [&"grass", &"dry", &"field", &"wood"] and rng.randf() < 0.35:
-		fx.fire.start_fire(pos, 0.35, 0.6, rng.randf_range(3.0, 7.0), null, &"small")
+	var on_ground: bool = pos.y < fx.ground_y(pos) + 0.6
+	if fx.lod(pos, 40.0, 320.0) > 0.0:
+		for k in 6:
+			fx.parts.emit(P.FLAMES, pos + fx.rand_dir() * 0.15, Vector3.UP * rng.randf_range(0.8, 1.8) + fx.rand_dir() * 0.4, Color(1, 1, 1, 1),
+					rng.randf_range(0.3, 0.6), rng.randf_range(0.22, 0.45), -1000.0, 0.9)
+		for k in 5:
+			var v: Vector3 = (fx.rand_dir() + Vector3.UP * 0.8) * rng.randf_range(1.5, 4.5)
+			fx.parts.emit(P.SPARKS, pos, v, Color(1, 0.7, 0.35, 1), rng.randf_range(0.3, 0.9), rng.randf_range(0.008, 0.016), fx.ground_y(pos), 0.9)
+		for k in 3:
+			fx.parts.emit(P.EMBERS, pos + Vector3.UP * 0.2, Vector3.UP * rng.randf_range(1.0, 2.5) + fx.rand_dir() * 0.8, Color(1, 1, 1, 1),
+					rng.randf_range(1.2, 3.0), rng.randf_range(0.012, 0.022), -1000.0, rng.randf())
+	# the arrow head keeps burning where it stuck: a small flame card (GPU-timed) and a wisp
+	fx.wildfire.spot_flame(pos, rng.randf_range(0.25, 0.4), rng.randf_range(0.3, 0.55), rng.randf_range(5.0, 11.0))
+	if fx.cam_dist(pos) < 160.0:
+		fx.parts.emit(P.SMOKE, pos + Vector3.UP * 0.3, Vector3.UP * 0.6, Color(0.3, 0.29, 0.27, 0.3), rng.randf_range(5.0, 8.0),
+				0.25, -1000.0, 0.2)
+	if on_ground and surface not in [&"stone", &"rock", &"road", &"sand", &"mud"]:
+		fx.wildfire.ignite_point(pos, 0.35)
 
 
 ## Stone / boulder smashing into a wall or a house: chips, dust burst, heavy debris (no crater).
@@ -272,6 +287,7 @@ func explosion(pos: Vector3, radius: float, fire := false) -> void:
 	fx.shake(g, clampf(radius / 6.0, 0.3, 1.0))
 	if fire:
 		fx.fire.start_fire(g, radius * 0.85, 1.2, rng.randf_range(16.0, 24.0), null, &"ground")
+		fx.wildfire.ignite_area(g, radius * 1.15, 1.0)
 		# burning splashes around the pot
 		for k in 3 + rng.randi() % 3:
 			var a := rng.randf() * TAU
@@ -279,6 +295,40 @@ func explosion(pos: Vector3, radius: float, fire := false) -> void:
 			o.y = fx.ground_y(o)
 			fx.fire.start_fire(o, rng.randf_range(0.6, 1.2), 0.9, rng.randf_range(8.0, 16.0), null, &"small")
 			fx.decals.scorch(o, rng.randf_range(1.2, 2.2), &"scorch", 12.0, 0.9)
+
+
+## Burning missiles in flight: a thin smoke trail, flame licks streaming off the head and
+## dripping embers, near the camera only (the head flame itself is the projectiles' MultiMesh).
+## size: 1 arrow .. ~3 fire pot. Budgeted per frame.
+func fire_trails(pos: PackedVector3Array, vel: PackedVector3Array, size: float, dt: float) -> void:
+	if dt <= 0.0:
+		return
+	var q: float = fx.particle_quality
+	var budget := int(90 * q)
+	for i in pos.size():
+		var p := pos[i]
+		var lodf: float = fx.lod(p, 40.0, 240.0 + size * 120.0)
+		if lodf <= 0.0:
+			continue
+		var v := vel[i]
+		var sp := v.length()
+		var back := -v / sp if sp > 0.1 else Vector3.DOWN
+		if rng.randf() < dt * 22.0 * lodf * q:
+			# a thin grey trail (fire pots: thicker)
+			var c := Color(0.3, 0.29, 0.27, 0.2 * clampf(size, 1.0, 2.0))
+			fx.parts.emit(P.SMOKE, p + back * 0.35 * size, v * 0.04 + Vector3.UP * 0.3, c, rng.randf_range(2.5, 4.5) * size,
+					rng.randf_range(0.08, 0.14) * size, -1000.0, 0.2)
+			budget -= 1
+		if rng.randf() < dt * 30.0 * lodf * q:
+			fx.parts.emit(P.FLAMES, p + back * 0.12 * size + fx.rand_dir() * 0.04 * size, v * 0.55, Color(1, 1, 1, 1),
+					rng.randf_range(0.12, 0.22) * sqrt(size), rng.randf_range(0.16, 0.26) * size, -1000.0, 0.95)
+			budget -= 1
+		if rng.randf() < dt * 5.0 * lodf * size:
+			fx.parts.emit(P.EMBERS, p + back * 0.1, v * 0.3 + fx.rand_dir() * 1.2, Color(1, 1, 1, 1),
+					rng.randf_range(0.6, 1.6), rng.randf_range(0.01, 0.018), -1000.0, rng.randf())
+			budget -= 1
+		if budget <= 0:
+			break
 
 
 ## Small puff when fire damages a soldier.

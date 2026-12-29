@@ -15,6 +15,8 @@ const ContextPanel = preload("res://ui/hud/context_panel.gd")
 const Banners = preload("res://ui/hud/banners.gd")
 const MessageLog = preload("res://ui/hud/message_log.gd")
 const Help = preload("res://ui/hud/help.gd")
+const OrderOverlay = preload("res://ui/hud/order_overlay.gd")
+const CommandWheel = preload("res://ui/hud/command_wheel.gd")
 
 var cmd: Node                       ## ui/command.gd
 var root: Control
@@ -26,6 +28,8 @@ var context: ContextPanel
 var banners: Banners
 var log_box: MessageLog
 var help: Help
+var overlay: OrderOverlay           ## waypoint pennants, contact markers, gesture hints
+var wheel: CommandWheel             ## radial orders (hold Tab)
 
 var _box: Control
 var _box_rect := Rect2()
@@ -57,6 +61,10 @@ func _ready() -> void:
 	banners = Banners.new()
 	banners.hud = self
 	root.add_child(banners)
+
+	overlay = OrderOverlay.new()
+	overlay.hud = self
+	root.add_child(overlay)
 
 	_box = Control.new()
 	_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -120,6 +128,10 @@ func _ready() -> void:
 	help = Help.new()
 	help.visible = false
 	root.add_child(help)
+
+	wheel = CommandWheel.new()
+	wheel.hud = self
+	root.add_child(wheel)
 
 	root.resized.connect(_layout)
 	context.resized.connect(_layout)

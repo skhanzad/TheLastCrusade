@@ -10,6 +10,7 @@ extends Node3D
 
 const P := preload("res://fx/particles.gd")
 const SECTION := preload("res://fx/shaders/section.gdshader")
+const SECTION_LOOK := preload("res://fx/shaders/section_look.gdshader")
 const OVERLAY := preload("res://fx/shaders/building_damage.gdshader")
 
 var fx: Node3D
@@ -44,6 +45,7 @@ var _overlays := {}            ## node instance id -> {node, char, crack, meshes
 var _overlay_mat: ShaderMaterial
 var _overlay_t := 0.0
 var _info_cache := {}          ## building type -> {kind, cols, tex}
+var _doomed: Array = []        ## [node, seconds left]: hidden building roots freed later
 
 
 func setup(f: Node3D) -> void:
@@ -139,7 +141,7 @@ func _get_body() -> RigidBody3D:
 	elif _active.size() < max_debris:
 		body = RigidBody3D.new()
 		body.collision_layer = 1 << 3
-		body.collision_mask = 1 | 2 | (1 << 3)
+		body.collision_mask = 1 | 2 | (1 << 3) | (1 << 7)   # + frac rubble (layer 8)
 		body.can_sleep = true
 		body.angular_damp = 0.6
 		var pm := PhysicsMaterial.new()
@@ -180,7 +182,7 @@ func debris(pos: Vector3, count: int, size: float, material_hint: StringName, fo
 		var mi: MeshInstance3D = body.get_node("Mesh")
 		mi.mesh = _chunk_meshes[k]
 		mi.scale = Vector3.ONE * s
-		mi.material_override = material if material else _hint_material(material_hint)
+		mi.material_override = material if material is BaseMaterial3D else _hint_material(material_hint)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if s > 0.25 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.mass = clampf(1800.0 * s * s * s * (0.4 if material_hint == &"wood" else 1.0), 0.5, 900.0)
 		body.freeze = false
@@ -192,6 +194,23 @@ func debris(pos: Vector3, count: int, size: float, material_hint: StringName, fo
 		body.linear_velocity = base_vel + dir * force * rng.randf_range(0.4, 1.0)
 		body.angular_velocity = fx.rand_dir() * rng.randf_range(2.0, 9.0)
 		_active.append({"body": body, "t": 0.0, "still": 0.0, "frozen": false, "y0": 0.0})
+
+
+## Frozen debris lying above the ground near p (its support collapsed): let it fall again.
+func wake_debris(p: Vector3, r: float) -> void:
+	for d: Dictionary in _active:
+		var body: RigidBody3D = d.body
+		if not d.frozen and not body.sleeping:
+			continue
+		var q := body.global_position
+		if Vector2(q.x - p.x, q.z - p.z).length() > r or q.y - float(fx.ground_y(q)) < 0.6:
+			continue
+		d.frozen = false
+		d.still = 0.0
+		d.t = 0.0
+		body.freeze = false
+		body.sleeping = false
+		body.linear_velocity = Vector3.DOWN * 0.5
 
 
 func _update_debris(dt: float) -> void:
@@ -250,7 +269,8 @@ func _info(node: Node3D, type: StringName) -> Dictionary:
 			var mat := mi.get_active_material(si)
 			if mat == null:
 				continue
-			mats.append(mat)
+			if mat is BaseMaterial3D:
+				mats.append(mat)
 			if mat is BaseMaterial3D and (mat as BaseMaterial3D).albedo_texture:
 				var tp := (mat as BaseMaterial3D).albedo_texture.resource_path.get_file()
 				for key in TEXKEYS:
@@ -266,6 +286,13 @@ func _info(node: Node3D, type: StringName) -> Dictionary:
 		kind = &"wood"
 	elif counts[&"plaster"] > counts[&"stone"]:
 		kind = &"plaster"
+	if counts[&"wood"] + counts[&"stone"] + counts[&"plaster"] == 0:
+		# shared building look (one ShaderMaterial): judge by the building's role
+		var role: StringName = Defs.building(type).get("role", &"misc")
+		if role in [&"camp", &"farm"]:
+			kind = &"wood"
+		if role in [&"camp", &"farm", &"house", &"barracks", &"range", &"stable", &"workshop", &"gate"]:
+			counts[&"wood"] = 1
 	if cols.is_empty():
 		cols.append(HINT_COL[kind])
 	var info := {"kind": kind, "cols": cols, "mats": mats, "tex": tex,
@@ -287,7 +314,7 @@ func _meshes(node: Node) -> Array[MeshInstance3D]:
 	var stack: Array[Node] = [node]
 	while stack:
 		var c: Node = stack.pop_back()
-		if c is MeshInstance3D and (c as MeshInstance3D).mesh and (c as MeshInstance3D).visible:
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh and (c as MeshInstance3D).visible and not c.has_meta("fx_frac"):
 			out.append(c)
 		for ch in c.get_children():
 			stack.append(ch)
@@ -315,6 +342,7 @@ func on_damaged(b: Building, amount: float, hit_pos: Vector3, kind: StringName) 
 	if Game.time - last < (0.05 if kind == &"crush" else 0.2):
 		return
 	b.user["fx.hit_t"] = Game.time
+	var t0 := Time.get_ticks_usec()
 	var info := _info(b.node, b.type)
 	var surf := &"wood" if info.kind == &"wood" else &"stone"
 	var p := hit_pos
@@ -323,6 +351,7 @@ func on_damaged(b: Building, amount: float, hit_pos: Vector3, kind: StringName) 
 	match kind:
 		&"crush":
 			var power := clampf(amount / 120.0, 0.6, 2.5)
+			fx.frac.hit(b, p, power)
 			fx.impacts.impact(p, (p - b.pos).normalized(), surf, &"bolt", power)
 			debris(p, 2 + int(power * 2.0), 0.25 * power, info.kind, 4.0 + power * 2.0, _pick_mat(info))
 			fx.impacts.dust(p, 1.5 + power, 0.6, &"stone" if surf == &"stone" else &"dirt")
@@ -331,11 +360,20 @@ func on_damaged(b: Building, amount: float, hit_pos: Vector3, kind: StringName) 
 			fx.impacts.impact(p, (p - b.pos).normalized(), surf, &"blade", 0.5)
 		_:
 			fx.impacts.impact(p, (p - b.pos).normalized(), surf, &"arrow", 0.3)
+	_slow("hit", t0)
+
+
+func _slow(what: String, t0: int) -> void:
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	if ms > 3.0 and Game.flag("bench"):
+		print("FXSLOW destruction.%s %.1f ms" % [what, ms])
 
 
 func on_stage(b: Building, stage: int) -> void:
 	if b.node == null or not is_instance_valid(b.node) or stage >= 3:
 		return
+	var t0 := Time.get_ticks_usec()
+	fx.frac.stage(b, stage)
 	var info := _info(b.node, b.type)
 	var bb := _local_aabb(b.node)
 	var top := b.node.global_transform * (bb.position + bb.size * Vector3(rng.randf_range(0.3, 0.7), 0.95, rng.randf_range(0.3, 0.7)))
@@ -350,6 +388,7 @@ func on_stage(b: Building, stage: int) -> void:
 		else:
 			fx.fire.smoke_source(fp, 2.0, 160.0, &"smoke")
 	fx.shake(b.pos, 0.2)
+	_slow("stage", t0)
 
 
 func _pick_mat(info: Dictionary) -> Material:
@@ -379,6 +418,7 @@ func _set_overlay(node: Node3D, char_v: float, crack_v: float) -> void:
 		o.char = char_v
 	if crack_v >= 0.0:
 		o.crack = maxf(o.crack, crack_v)
+	fx.frac.set_char(node, o.char, o.crack)
 	if o.applied:
 		_push_overlay(o)
 
@@ -425,6 +465,26 @@ func collapse(b: Building) -> void:
 		_finish_rubble({"b": b, "info": {"kind": &"stone", "cols": [HINT_COL[&"stone"]], "mats": [], "tex": null, "wood": false,
 				"dust": Color(0.6, 0.55, 0.47, 0.7)}, "aabb": AABB(Vector3(-b.size.x * 0.5, 0, -b.size.y * 0.5),
 				Vector3(b.size.x, b.height, b.size.y)), "xf": Transform3D(b.basis(), b.pos), "wall": is_wall})
+		return
+	fx.arrows.clear_area(node.global_position, maxf(b.size.x, b.size.y) * 0.75 + 2.0)
+	if b.role() == &"gate":
+		fx.frac.doors(b)
+	if fx.frac.collapse(b):
+		# the fracture takes over (frac.gd); keep a low rubble bed rising under the dust
+		fx.fire.stop_attached(node)
+		var finfo := _info(node, b.type)
+		var faabb := _local_aabb(node)
+		if faabb.size == Vector3.ZERO:
+			faabb = AABB(Vector3(-b.size.x * 0.5, 0, -b.size.y * 0.5), Vector3(b.size.x, b.height, b.size.y))
+		var frec := {"b": b, "info": finfo, "aabb": faabb, "xf": node.global_transform, "frac": true}
+		_finish_rubble(frec)
+		fx.frac.set_mound(b, frec.get("rubble"), float(frec.get("rubble_y", 0.0)))
+		node.visible = false
+		# the standing hull no longer holds anything up; debris lying on it comes down too
+		for sb in node.find_children("*", "StaticBody3D", true, false):
+			(sb as StaticBody3D).collision_layer = 0
+		wake_debris(node.global_position, maxf(faabb.size.x, faabb.size.z) * 0.8 + 4.0)
+		_doomed.append([node, 12.0, b])
 		return
 	if not node.is_inside_tree():
 		add_child(node)
@@ -498,6 +558,14 @@ func _section_mat(src: Material, k: int, wedges: int, is_wall: bool, cut_h: floa
 		noise: Texture2D, info: Dictionary) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SECTION
+	if src is ShaderMaterial and (src as ShaderMaterial).shader:
+		# shared building look: same shading, clipped to this section
+		m.shader = SECTION_LOOK
+		var sm := src as ShaderMaterial
+		for u: Dictionary in sm.shader.get_shader_uniform_list():
+			var v: Variant = sm.get_shader_parameter(u.name)
+			if v != null:
+				m.set_shader_parameter(u.name, v)
 	m.set_shader_parameter("noise_tex", noise)
 	m.set_shader_parameter("section", k)
 	m.set_shader_parameter("wedges", wedges)
@@ -642,6 +710,8 @@ func _step_collapse(rec: Dictionary, dt: float) -> bool:
 		fx.fire.smoke_source(c + Vector3.UP * 0.5, foot * 0.35, 240.0, &"smoulder")
 		if rec.fire > 0.05 or (info.wood and rng.randf() < 0.6):
 			fx.fire.start_fire(c, foot * 0.35, clampf(maxf(rec.fire, 0.5), 0.4, 1.2), rng.randf_range(60.0, 140.0), null, &"ground")
+			if not b.role() in [&"temple", &"wonder"]:
+				fx.wildfire.ignite_area(c, foot * 0.6, 0.6)
 		return true
 	return false
 
@@ -661,7 +731,9 @@ func _finish_rubble(rec: Dictionary) -> void:
 	var holder := Node3D.new()
 	root.add_child(holder)
 	var pile_h := clampf(aabb.size.y * 0.22, 0.8, 3.6)
-	if rec.get("wall", false):
+	if rec.get("frac", false):
+		pile_h = clampf(aabb.size.y * 0.1, 0.6, 2.6)
+	elif rec.get("wall", false):
 		pile_h = 1.0
 		var cul: StringName = Defs.building(b.type).get("culture", &"crusader")
 		if cul == &"any":
@@ -689,11 +761,11 @@ func _finish_rubble(rec: Dictionary) -> void:
 		m.uv1_scale = Vector3(1.2, 1.2, 1.2)
 	mi.material_override = m
 	holder.add_child(mi)
-	if rec.has("sections"):
+	if rec.has("sections") or rec.get("frac", false):
 		rec.rubble = holder
 		rec.rubble_y = -pile_h - 0.6
 		holder.position.y = rec.rubble_y
-	else:
+	elif not rec.get("frac", false):
 		fx.impacts.dust(gpos, maxf(aabb.size.x, aabb.size.z) * 0.6, 1.2, &"stone")
 		fx.fire.smoke_source(gpos + Vector3.UP * 0.5, maxf(aabb.size.x, aabb.size.z) * 0.3, 200.0, &"smoulder")
 	# scorched, dusty ground under the pile
@@ -803,4 +875,16 @@ func update(dt: float) -> void:
 	if dt > 0.0:
 		_update_collapses(dt)
 		_update_debris(dt)
+		var i := _doomed.size() - 1
+		while i >= 0:
+			var e: Array = _doomed[i]
+			e[1] = float(e[1]) - dt
+			if float(e[1]) <= 0.0:
+				if is_instance_valid(e[0]):
+					(e[0] as Node).queue_free()
+				var db: Building = e[2]
+				if db.node == e[0]:
+					db.node = null
+				_doomed.remove_at(i)
+			i -= 1
 	_update_overlays(maxf(dt, 0.016))

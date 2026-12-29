@@ -85,6 +85,29 @@ func surface(x: float, z: float) -> StringName:
 	return &"rock" if slope(x, z) > 0.4 else &"grass"
 
 
+## How readily the ground at (x, z) burns, 0..1: dry grass and brush ~0.9, green grass
+## ~0.55, ripe fields 0.8, marsh reeds 0.35 (wet), mud/water/road/rock/sand ~0. Areas already
+## heated by nearby fire burn easier: the fire module scales this by its own heat field.
+func fuel(x: float, z: float) -> float:
+	match surface(x, z):
+		&"dry":
+			return 0.9
+		&"grass":
+			return 0.55
+		&"field":
+			return 0.8
+		&"dirt":
+			return 0.2
+		&"sand":
+			return 0.08
+	return 0.0
+
+
+## Fire burnt the ground here: remove or char grass and brush, blacken the ground. Default: scorch.
+func burn(center: Vector3, radius: float) -> void:
+	scorch(center, radius)
+
+
 ## Ground speed multiplier for a soldier on foot at (x, z): 1 firm ground; mud/marsh 0.55;
 ## wading by depth (0.3 m ~0.8, 0.8 m ~0.45); sand 0.85; ploughed field 0.92.
 ## Mounted troops bog down harder in mud: the sim applies g * (0.55 + 0.45 * g) for cavalry.
@@ -214,6 +237,22 @@ func water_surface(x: float, z: float) -> float:
 ## Time of day 0..1 (0 midnight, 0.5 noon).
 func time_of_day() -> float:
 	return 0.5
+
+
+## Set the clock to hours (0..24); a running day cycle continues from there.
+func set_time_of_day(_hours: float) -> void:
+	pass
+
+
+## Ambient wildlife, read-only: wading birds as {pos, yaw, fly, t, from, to, dur, ...}
+## (flying when fly; then the bird is on an arc from -> to over dur s, at t).
+func waders() -> Array:
+	return []
+
+
+## Wading spots (shallow water edges and wet mud) the birds use.
+func wildlife_spots() -> PackedVector3Array:
+	return PackedVector3Array()
 
 
 func is_night() -> bool:

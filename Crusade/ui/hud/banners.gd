@@ -3,7 +3,8 @@ extends Control
 ## colour with the unit-type glyph and a strength bar, above every regiment on screen.
 ## Positions update every frame (one unproject per regiment); content redraws only when
 ## the state changes. Hidden for regiments right next to the camera. Clickable: LMB
-## selects (own), RMB attacks (enemy), double-click flies there.
+## selects (own), RMB attacks (enemy), double-click flies there. Selected banners glow
+## gold; a regiment hovered in the world (or its banner) lights up too.
 
 const UiProf = preload("res://ui/ui_prof.gd")
 const Style = preload("res://ui/style.gd")
@@ -56,13 +57,15 @@ class Banner extends Control:
 			var regs: Array = cmd.alive_selected()
 			if regs:
 				Game.sim.order_attack(regs, r, true, mb.shift_pressed)
-				cmd.markers.mark_target(r)
-				cmd._flash[r] = 1.2
+				cmd.flash_target(r)
 				Game.audio.play_ui(&"ui_click")
 			accept_event()
 
+	func lit() -> bool:
+		return hovered or (layer.hud.cmd.hover_regiment == r)
+
 	func state_key() -> String:
-		return "%d|%d|%d|%d|%d|%d" % [int(strength * 20.0), int(r.selected), int(hovered), int(r.routing), int(r.engaged),
+		return "%d|%d|%d|%d|%d|%d" % [int(strength * 20.0), int(r.selected), int(lit()), int(r.routing), int(r.engaged),
 			int(fmod(Game.time * 2.5, 1.0) < 0.55) if r.routing else 0]
 
 	func _draw() -> void:
@@ -103,7 +106,13 @@ class Banner extends Control:
 			draw_rect(Rect2(x0, top + 3, w, 1.5), Color(metal, 0.85))
 		var outline := pts.duplicate()
 		outline.append(pts[0])
-		var bc := Style.GOLD_BRIGHT if sel else (Color(1, 1, 1, 0.95) if hovered else Color(metal, 0.9))
+		var hl := lit()
+		if hl and not sel:
+			var halo := PackedVector2Array()
+			for p in pts:
+				halo.append((p - Vector2(16, 24)) * 1.14 + Vector2(16, 24))
+			draw_colored_polygon(halo, Color(1, 1, 1, 0.22) if not enemy else Color(1.0, 0.35, 0.2, 0.3))
+		var bc := Style.GOLD_BRIGHT if sel else (Color(1, 1, 1, 0.95) if hl else Color(metal, 0.9))
 		draw_polyline(outline, bc, 2.0 if sel else 1.2, true)
 		# finial
 		if islamic:

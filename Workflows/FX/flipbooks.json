@@ -1,0 +1,42 @@
+{
+ "torch": {
+  "frame": [
+   128,
+   256
+  ],
+  "frames": 64,
+  "cols": 8,
+  "hdr": 3.08203125,
+  "loop": true
+ },
+ "grass": {
+  "frame": [
+   512,
+   128
+  ],
+  "frames": 64,
+  "cols": 8,
+  "hdr": 5.1484375,
+  "loop": true
+ },
+ "fire_big": {
+  "frame": [
+   256,
+   512
+  ],
+  "frames": 64,
+  "cols": 8,
+  "hdr": 5.2265625,
+  "loop": true
+ },
+ "smoke": {
+  "frame": [
+   256,
+   256
+  ],
+  "frames": 64,
+  "cols": 8,
+  "light_scale": 0.331592857837677,
+  "loop": false
+ }
+}

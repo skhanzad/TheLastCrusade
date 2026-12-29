@@ -3,6 +3,11 @@ extends Node3D
 ## Structure-of-arrays storage, ballistic integration, segment-vs-capsule hits through the
 ## sim's spatial hash, shields, buildings, siege engines, friendly fire, bouncing/rolling
 ## boulders that bowl through ranks, and instanced rendering (one MultiMesh per shape).
+## Fire arrows (F_FIRE on arrows/bolts): a streaming head flame (one MultiMesh, shaders/
+## arrow_flame in fx), smoke/flame/ember trails near the camera (Game.fx.fire_trails), a few
+## roaming lights; on impact they light what they hit by chance: men now and then, siege
+## engines (hide-covered rams and towers rarely), buildings by flammability (economy
+## &"fire_arrow"), and fuelled ground (fx wildfire, via projectile_impact &"fire").
 
 const Unit = preload("res://sim/unit.gd")
 
@@ -19,6 +24,11 @@ const F_PIERCE := 8
 const GRAV := 9.81
 const REST_TIME := 120.0
 const MAX_REST := 60
+## Chance that one fire arrow sets a siege engine alight (wet hides on rams and towers).
+const ENGINE_CATCH := {&"BatteringRam": 0.1, &"SiegeTower": 0.16}
+const ENGINE_CATCH_DEFAULT := 0.4
+## Chance that a fire arrow sets the man it hits alight.
+const MAN_CATCH := 0.08
 
 var sim
 var count := 0
@@ -39,10 +49,18 @@ var _shooter: Array = []
 var _next_id := 0
 var _roll_hits := {}
 var _resting := 0
+var _dbg := false                ## --fxdebug: name the source of every crush / splash death
+var _dbg_tally := {}
 
 var _mm_arrow: MultiMesh
 var _mm_rock: MultiMesh
 var _mm_pot: MultiMesh
+var _mm_flame: MultiMesh
+var _buf_f := PackedFloat32Array()
+var _trail_p := PackedVector3Array()
+var _trail_v := PackedVector3Array()
+var _pot_p := PackedVector3Array()
+var _pot_v := PackedVector3Array()
 var _buf_a := PackedFloat32Array()
 var _buf_r := PackedFloat32Array()
 var _buf_p := PackedFloat32Array()
@@ -51,6 +69,9 @@ var _lights: Array[OmniLight3D] = []
 
 func setup(s) -> void:
 	sim = s
+	_dbg = Game.flag("fxdebug")
+	if _dbg:
+		Game.soldier_died.connect(_dbg_died)
 	_grow(1024)
 	_mm_arrow = _make_mm(_arrow_mesh(), _mat(Color(0.55, 0.42, 0.28), 0.8), "Arrows")
 	_mm_rock = _make_mm(_rock_mesh(), _mat(Color(0.52, 0.48, 0.42), 0.95), "Stones")
@@ -65,6 +86,7 @@ func setup(s) -> void:
 	pmat.emission = Color(1.0, 0.45, 0.1)
 	pmat.emission_energy_multiplier = 6.0
 	_mm_pot = _make_mm(pm, pmat, "FirePots")
+	_mm_flame = _make_flame_mm()
 	for i in 6:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.55, 0.2)
@@ -73,6 +95,39 @@ func setup(s) -> void:
 		l.visible = false
 		add_child(l)
 		_lights.append(l)
+
+
+func _make_flame_mm() -> MultiMesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1, 1)
+	var m := ShaderMaterial.new()
+	var sh_path := "res://fx/shaders/arrow_flame.gdshader"
+	# simulated torch-flame flipbook (fx/textures/flipbooks); procedural flame without it
+	var fb := "res://fx/textures/flipbooks/torch.png"
+	var flip := ResourceLoader.exists(fb) and not Game.flag("fx-procedural")
+	if not flip:
+		sh_path = "res://fx/shaders/arrow_flame_proc.gdshader"
+	if ResourceLoader.exists(sh_path):
+		m.shader = load(sh_path)
+		var nt := "res://fx/textures/noise.png"
+		if ResourceLoader.exists(nt):
+			m.set_shader_parameter("noise_tex", load(nt))
+		if flip:
+			var tex: Texture2D = load(fb)
+			m.set_shader_parameter("flip_tex", tex)
+			m.set_shader_parameter("flip_px", Vector2(tex.get_width(), tex.get_height()) / 8.0)
+			var texs = Game.fx.get("textures") if Game.fx else null
+			if texs is Dictionary and (texs as Dictionary).get("fb_hdr") is Dictionary:
+				m.set_shader_parameter("flip_hdr", float(texs.fb_hdr.get("torch", 4.3)))
+	else:
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.albedo_color = Color(1.0, 0.6, 0.2)
+		sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		quad.material = sm
+		return _make_mm(quad, sm, "FireHeads")
+	var mm := _make_mm(quad, m, "FireHeads")
+	return mm
 
 
 func _make_mm(mesh: Mesh, mat: Material, nm: String) -> MultiMesh:
@@ -246,6 +301,8 @@ func launch(kind: StringName, from: Vector3, to: Vector3, faction: int, dmg: flo
 	var hx := d.x / r if r > 0.01 else 0.0
 	var hz := d.z / r if r > 0.01 else 0.0
 	var vel := Vector3(hx * sv.x, sv.y, hz * sv.x)
+	if shooter and shooter.embodied and not fire and k <= K_BOLT:
+		fire = _embodied_fire(shooter)
 	var i := count
 	count += 1
 	_kind[i] = k
@@ -271,6 +328,21 @@ func launch(kind: StringName, from: Vector3, to: Vector3, faction: int, dmg: flo
 		if fire and k == K_ARROW:
 			bmul = 0.5
 	_bmul[i] = bmul
+
+
+## The embodied archer shoots fire while his regiment's fire_arrows is on: three of his own
+## shots spend one of the regiment's fire volleys.
+func _embodied_fire(s: Soldier) -> bool:
+	var r := s.regiment
+	if r == null or not r.fire_arrows or r.fire_ammo <= 0:
+		return false
+	var n: int = int(r.user.get("sim.emb_fire", 0)) + 1
+	r.user["sim.emb_fire"] = n
+	if n % 3 == 0:
+		r.fire_ammo -= 1
+		if r.fire_ammo <= 0:
+			r.fire_arrows = false
+	return true
 
 
 func _remove(i: int) -> void:
@@ -455,9 +527,12 @@ func _hit_soldier(i: int, o: Soldier, hp: Vector3, v: Vector3) -> bool:
 			sim.knock(o, dir * 2.0)
 		return true
 	var dmg := _dmg[i]
-	if _flags[i] & F_FIRE and k == K_ARROW:
+	var burning := (_flags[i] & F_FIRE) != 0
+	if burning and k == K_ARROW:
 		dmg *= 0.8
 	sim.damage(o, dmg, shooter, dir, &"bolt" if k == K_BOLT else &"arrow")
+	if burning and o.alive and randf() < MAN_CATCH:
+		sim.impulse(o.pos, 0.3, 0.0, 0.0, -1, &"fire")     # clothes caught: burns a few seconds
 	if fac >= 0 and sim.stats.has(fac):
 		sim.stats[fac].hits += 1
 	if Game.fx:
@@ -472,10 +547,88 @@ func _hit_soldier(i: int, o: Soldier, hp: Vector3, v: Vector3) -> bool:
 	return true
 
 
+## Stone shot landing among men (realism over a blast radius): a lethal core where it strikes
+## (core m), then, for stones, a short bounce / roll lane along its travel (6-10 m long, ~0.8 m
+## wide) that hits the men in it hard, and light fragment / dust injuries out to the old splash
+## radius. Boulders roll on for real (F_ROLL, roll hits) so they get no synthetic lane.
+## Buildings are handled by the caller (unchanged).
+func _stone_hits(i: int, p: Vector3, v: Vector3, splash: float, dmg: float, force: float, core: float, lane_on: bool) -> void:
+	var d := Vector3(v.x, 0.0, v.z)
+	var spd := d.length()
+	d = d / spd if spd > 0.5 else Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)).normalized()
+	var lane := clampf(spd * 0.25, 6.0, 10.0) if lane_on else 0.0
+	var qc := p + d * (lane * 0.5)
+	var qr := lane * 0.5 + maxf(splash, core) + 1.0
+	var n_core := 0
+	var n_lane := 0
+	var n_frag := 0
+	var killed := 0
+	for o: Soldier in sim.query(qc, qr):
+		if not o.alive:
+			continue
+		var u := o as Unit
+		if u and u.mode == Unit.M_HIDDEN:
+			continue
+		var rel := o.pos - p
+		rel.y = 0.0
+		var r := rel.length()
+		var along := rel.dot(d)
+		var perp := (rel - d * along).length()
+		var dir := rel / r if r > 0.05 else d
+		var hit := 0.0
+		var push := Vector3.ZERO
+		var heavy := 80.0 / maxf(80.0, o.mass)
+		if r <= core + o.radius * 0.5:
+			hit = dmg
+			push = (dir * force + Vector3.UP * force * 0.45) * heavy
+			n_core += 1
+		elif lane > 0.0 and along > 0.0 and along <= lane and perp <= 0.4 + o.radius:
+			hit = dmg * lerpf(0.85, 0.45, along / lane)
+			push = (d * force * 0.8 + Vector3.UP * force * 0.3) * heavy
+			dir = d
+			n_lane += 1
+		elif r <= splash:
+			hit = minf(dmg * 0.08 * (1.0 - r / splash), 13.0) + 2.0
+			push = dir * 1.2 * heavy
+			n_frag += 1
+		else:
+			continue
+		if _dbg:
+			o.user["dbg.src"] = "%s %s by f%d" % [KIND_NAMES[_kind[i]], "core" if hit >= dmg else ("lane" if dir == d and lane > 0.0 else "fragments"), _fac[i]]
+		sim.knock(o, push)
+		sim.damage(o, hit, null, dir, &"crush")
+		if not o.alive:
+			killed += 1
+	if lane > 0.0 and Game.fx:
+		Game.fx.dust(p + d * lane * 0.6, 1.6, 0.6)
+	if _dbg and n_core + n_lane + n_frag > 0:
+		print("SPLASHDBG %s by f%d at %s: killed %d (core %d, lane %d, fragments %d hit)" % [KIND_NAMES[_kind[i]], _fac[i], p.snapped(Vector3.ONE), killed, n_core, n_lane, n_frag])
+
+
+## --fxdebug: tag the men a splash is about to hit with its source, so a death (now or on
+## landing after the knock) can be traced to the engine's faction and the impact kind.
+func _dbg_tag(p: Vector3, r: float, i: int, where: String) -> void:
+	if not _dbg:
+		return
+	var tag := "%s %s by f%d" % [KIND_NAMES[_kind[i]], where, _fac[i]]
+	for o: Soldier in sim.query(p, r + 1.0):
+		o.user["dbg.src"] = tag
+
+
+func _dbg_died(s: Soldier, _killer: Soldier, _dir: Vector3, kind: StringName) -> void:
+	if kind != &"crush" and kind != &"fire":
+		return
+	var key := "f%d %s <- %s" % [s.faction, kind, s.user.get("dbg.src", "other (no splash tag)")]
+	_dbg_tally[key] = int(_dbg_tally.get(key, 0)) + 1
+	print("SPLASHDBG t=%.1f victim f%d %s at %s <- %s | tally %s" % [Game.time, s.faction, kind, s.pos.snapped(Vector3.ONE), s.user.get("dbg.src", "?"), _dbg_tally])
+
+
 func _hit_building(i: int, b: Building, p: Vector3, v: Vector3) -> void:
 	var k := _kind[i]
 	var fire := (_flags[i] & F_FIRE) != 0
 	var kind: StringName = &"fire" if fire else (&"crush" if k >= K_STONE else KIND_NAMES[k])
+	if fire and k <= K_BOLT:
+		kind = &"fire_arrow"     # economy: catches by chance x flammability (thatch yes, stone rarely)
 	var role: StringName = b.def().get("role", &"")
 	var surf: StringName = &"stone" if role in [&"wall", &"tower", &"gate", &"keep", &"wonder"] else &"wood"
 	if Game.economy:
@@ -487,6 +640,7 @@ func _hit_building(i: int, b: Building, p: Vector3, v: Vector3) -> void:
 		return
 	var splash := _splash[i]
 	Game.projectile_impact.emit(KIND_NAMES[k], p, splash, _fac[i], surf)
+	_dbg_tag(p, splash, i, "on building %s" % b.type)
 	if k == K_POT:
 		sim.impulse(p, splash, 2.0, _dmg[i] * 0.4, _fac[i], &"fire")
 	else:
@@ -499,13 +653,16 @@ func _hit_engine(i: int, e: SiegeEngine, p: Vector3, v: Vector3) -> void:
 	var k := _kind[i]
 	var fire := (_flags[i] & F_FIRE) != 0
 	var kind: StringName = &"fire" if fire else (&"crush" if k >= K_STONE else KIND_NAMES[k])
+	if fire and k <= K_BOLT and randf() >= float(ENGINE_CATCH.get(e.type, ENGINE_CATCH_DEFAULT)):
+		kind = KIND_NAMES[k]     # the arrow burnt out on wet hides / green timber
 	sim.siege.damage_engine(e, _dmg[i] * (3.0 if k >= K_STONE else 0.5), kind, _fac[i])
 	if k <= K_BOLT:
 		if Game.fx:
 			Game.fx.stick_arrow(p, v.normalized())
-		Game.projectile_impact.emit(KIND_NAMES[k], p, 0.0, _fac[i], &"wood")
+		Game.projectile_impact.emit(&"fire" if fire else KIND_NAMES[k], p, 0.0, _fac[i], &"wood")
 	else:
 		Game.projectile_impact.emit(KIND_NAMES[k], p, _splash[i], _fac[i], &"wood")
+		_dbg_tag(p, _splash[i], i, "on engine")
 		sim.impulse(p, _splash[i], 6.0, _dmg[i] * 0.5, -1, &"fire" if fire else &"crush")
 
 
@@ -521,6 +678,7 @@ func _ground(i: int, p: Vector3, v: Vector3) -> bool:
 		return true
 	var splash := _splash[i]
 	var dmg := _dmg[i]
+	_dbg_tag(p, splash, i, "ground")
 	match k:
 		K_POT:
 			Game.projectile_impact.emit(&"fire", p, splash, fac, surf)
@@ -531,14 +689,14 @@ func _ground(i: int, p: Vector3, v: Vector3) -> bool:
 			return true
 		K_STONE:
 			Game.projectile_impact.emit(&"stone", p, splash, fac, surf)
-			sim.impulse(p, splash, 7.0, dmg, -1, &"crush")
+			_stone_hits(i, p, v, splash, dmg, 7.0, 1.2, surf != &"water")
 			_buildings_in_splash(p, splash * 0.5, dmg * 0.5, &"crush", fac)
 			if Game.fx:
 				Game.fx.dust(p, splash, 1.0)
 			return true
 		K_BOULDER:
 			Game.projectile_impact.emit(&"boulder", p, splash, fac, surf)
-			sim.impulse(p, splash, 13.0, dmg, -1, &"crush")
+			_stone_hits(i, p, v, splash, dmg, 13.0, 1.8, false)   # it rolls on (roll hits)
 			_buildings_in_splash(p, splash * 0.5, dmg * 0.5, &"crush", fac)
 			if Game.fx:
 				Game.fx.dust(p, splash * 1.4, 1.6)
@@ -630,6 +788,8 @@ func _roll(i: int, dt: float) -> void:
 		if u and u.mode == Unit.M_HIDDEN:
 			continue
 		hits.append(o.uid)
+		if _dbg:
+			o.user["dbg.src"] = "boulder rolling by f%d" % _fac[i]
 		var side := (o.pos - np)
 		side.y = 0.0
 		var push := (fw * 0.8 + side.normalized() * 0.4).normalized()
@@ -662,15 +822,26 @@ func _render() -> void:
 	var na := 0
 	var nr := 0
 	var np := 0
+	var nf := 0
 	for i in count:
 		var k := _kind[i]
 		if k <= K_BOLT:
 			na += 1
+			if _flags[i] & F_FIRE and _flags[i] & F_REST == 0:
+				nf += 1
 		elif k == K_POT:
 			np += 1
 		else:
 			nr += 1
 	_ensure(_mm_arrow, na)
+	_ensure(_mm_flame, nf)
+	if _buf_f.size() < _mm_flame.instance_count * 12:
+		_buf_f.resize(_mm_flame.instance_count * 12)
+	_trail_p.resize(0)
+	_trail_v.resize(0)
+	_pot_p.resize(0)
+	_pot_v.resize(0)
+	var ifl := 0
 	_ensure(_mm_rock, nr)
 	_ensure(_mm_pot, np)
 	if _buf_a.size() < _mm_arrow.instance_count * 12:
@@ -702,6 +873,25 @@ func _render() -> void:
 			if k == K_BOLT:
 				sx = 3.0
 				sz = 2.3
+			if _flags[i] & F_FIRE:
+				# burning head: flame card just behind the tip, streaming back along the path
+				var hp := o - z * (0.12 if k == K_ARROW else 0.25)
+				var bf := ifl * 12
+				_buf_f[bf] = x.x
+				_buf_f[bf + 1] = y.x
+				_buf_f[bf + 2] = z.x
+				_buf_f[bf + 3] = hp.x
+				_buf_f[bf + 4] = x.y
+				_buf_f[bf + 5] = y.y
+				_buf_f[bf + 6] = z.y
+				_buf_f[bf + 7] = hp.y
+				_buf_f[bf + 8] = x.z
+				_buf_f[bf + 9] = y.z
+				_buf_f[bf + 10] = z.z
+				_buf_f[bf + 11] = hp.z
+				ifl += 1
+				_trail_p.append(hp)
+				_trail_v.append(_vel[i])
 			var b := ia * 12
 			_buf_a[b] = x.x * sx
 			_buf_a[b + 1] = y.x * sx
@@ -729,17 +919,41 @@ func _render() -> void:
 				var b2 := ip * 12
 				_write(_buf_p, b2, bas, o)
 				ip += 1
+				if _flags[i] & F_REST == 0:
+					_pot_p.append(o)
+					_pot_v.append(_vel[i])
 				if li < _lights.size():
 					_lights[li].position = o
+					_lights[li].light_energy = 3.0
+					_lights[li].omni_range = 9.0
 					_lights[li].visible = true
 					li += 1
 			else:
 				var b3 := ir * 12
 				_write(_buf_r, b3, bas, o)
 				ir += 1
+	# spare lights follow fire arrows spread through the volley
+	if ifl > 0 and li < _lights.size():
+		var step := maxi(1, ifl / (_lights.size() - li + 1))
+		var j := step / 2
+		while j < ifl and li < _lights.size():
+			_lights[li].position = _trail_p[j]
+			_lights[li].light_energy = 1.4
+			_lights[li].omni_range = 7.0
+			_lights[li].visible = true
+			li += 1
+			j += step
 	while li < _lights.size():
 		_lights[li].visible = false
 		li += 1
+	_mm_flame.visible_instance_count = ifl
+	if ifl > 0:
+		_mm_flame.buffer = _buf_f
+	if Game.fx and Game.fx.has_method("fire_trails"):
+		if ifl > 0:
+			Game.fx.fire_trails(_trail_p, _trail_v, 1.0)
+		if _pot_p.size() > 0:
+			Game.fx.fire_trails(_pot_p, _pot_v, 3.0)
 	_mm_arrow.visible_instance_count = ia
 	_mm_rock.visible_instance_count = ir
 	_mm_pot.visible_instance_count = ip

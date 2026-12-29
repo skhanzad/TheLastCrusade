@@ -1,7 +1,8 @@
 extends RefCounted
 ## One renderable rig for the crowd: a human body model or a mount.
 ## Loads the GLB, bakes every animation clip into a bone-matrix float texture
-## (3 RGBA32F texels per skin bind per frame, one row per frame, 30 fps), builds the
+## (3 RGBA16F texels per skin bind per frame, one row per frame; loops at 30 fps, one-shots at
+## 60 fps; the shader interpolates between rows with the texture filter), builds the
 ## near/far instancing meshes (surfaces merged, bone indices/weights kept for the
 ## vertex shader, per-vertex material slot in CUSTOM0) and the ShaderMaterials that
 ## reproduce the GLB's PBR look. CPU copy of the baked matrices serves bone_world().
@@ -10,10 +11,16 @@ extends RefCounted
 ## <Model>_far.glb, real clips and assets/units/manifest.json when they exist.
 
 const FPS := 30.0
+const FPS_FAST := 60.0            ## one-shots (strikes, parries, hits, deaths): fast arcs need finer rows
 const MAX_CLIPS := 32
 const REST_CLIP := 31             ## clip id of the 1-frame rest pose (row 0)
 const MAX_SLOTS := 8
-const BAKE_VERSION := 3
+const BAKE_VERSION := 4
+## Clips the crowd knows beyond Defs.HUMAN_CLIPS (ids exist even when a GLB lacks them, so the
+## fallbacks resolve): directional parries that meet a blow, an idle variant.
+const EXTRA_HUMAN: Array[StringName] = [&"ParryL", &"ParryR", &"Idle2"]
+## Locomotion loops whose foot phase is matched when one cross-fades into another.
+const SYNC_CLIPS: Array[StringName] = [&"Walk", &"Run"]
 
 ## Clip table flags (shader `clips[].z`)
 const CF_LOOP := 1
@@ -22,6 +29,8 @@ const CF_MISSING := 4
 
 const SHADER_OPAQUE := preload("res://render/crowd_opaque.gdshader")
 const SHADER_ALPHA := preload("res://render/crowd_alpha.gdshader")
+## Dev A/B only (`--crowd-ab legacy`): the pre-Round-5 skinning shader and RGBA32F rows, to bench GPU cost.
+static var legacy_ab := false
 
 ## Fallbacks used while a clip is missing from the GLB: [clip, time scale].
 const HUMAN_FALLBACK := {
@@ -30,6 +39,7 @@ const HUMAN_FALLBACK := {
 	&"Push": [&"Attack2", 1.0], &"Work": [&"Attack1", 0.8], &"Cheer": [&"Idle", 1.6],
 	&"Block": [&"Idle", 1.0], &"Hit": [&"Idle", 1.0],
 	&"Guard": [&"Idle", 1.0], &"Attack3": [&"Attack1", 1.0], &"Thrust": [&"Attack2", 1.0],
+	&"ParryL": [&"Block", 1.0], &"ParryR": [&"Block", 1.0], &"Idle2": [&"Idle", 1.0],
 }
 const MOUNT_FALLBACK := {
 	&"Gallop": [&"Trot", 1.6], &"Trot": [&"Walk", 1.8], &"Rear": [&"Idle", 1.0], &"Graze": [&"Idle", 0.6],
@@ -57,6 +67,7 @@ var clip_ids := {}                      ## StringName -> clip id
 var present := {}                       ## StringName -> true for clips really in the GLB
 var table := PackedVector4Array()       ## MAX_CLIPS entries: x start row, y frames, z flags, w frames per second
 var lengths := PackedFloat32Array()     ## per clip id: seconds (fallback clips report the base length)
+var sync := PackedFloat32Array()        ## per clip id: normalised phase of the left heel strike (-1: none)
 var width := 0                          ## texels per row = binds * 3
 var rows := 0
 var data := PackedFloat32Array()        ## rows * width * 4 floats
@@ -109,6 +120,7 @@ func build(p_key: StringName, p_mount: bool, scene: PackedScene, manifest: Dicti
 	if not _load_cache():
 		_bake(root, skel, ap, manifest)
 		_save_cache()
+	_compute_sync()
 	bake_ms = Time.get_ticks_msec() - t0
 	# meshes
 	mesh_near = _build_mesh(_gather(root, skinned, skel, "near"), 0)
@@ -208,8 +220,10 @@ func _make_clip_ids(ap: AnimationPlayer) -> void:
 	clip_names.clear()
 	clip_ids.clear()
 	present.clear()
-	var base: Array = Defs.MOUNT_CLIPS + [&"Graze"] if is_mount else Defs.HUMAN_CLIPS
+	var base: Array = Defs.MOUNT_CLIPS + [&"Graze"] if is_mount else Defs.HUMAN_CLIPS + EXTRA_HUMAN
 	for c in base:
+		if clip_ids.has(c):
+			continue
 		clip_ids[c] = clip_names.size()
 		clip_names.append(c)
 	if ap:
@@ -279,7 +293,8 @@ func _bake(root: Node, skel: Skeleton3D, ap: AnimationPlayer, manifest: Dictiona
 	var frames_of := {}
 	for j in jobs:
 		var an: Animation = j[1]
-		var n := 1 if an.length <= 0.001 else maxi(2, int(round(an.length * FPS)) + 1)
+		var fps := FPS if is_loop_clip(clip_names[j[0]], mclips) else FPS_FAST
+		var n := 1 if an.length <= 0.001 else maxi(2, int(round(an.length * fps)) + 1)
 		frames_of[j[0]] = n
 		total += n
 	rows = total
@@ -346,6 +361,7 @@ func _bake(root: Node, skel: Skeleton3D, ap: AnimationPlayer, manifest: Dictiona
 		lengths[id] = an.length
 		row += n
 	_resolve_missing(mclips)
+	tex = _make_tex(data, width, rows) if not is_mount else null
 
 
 func _write_row(r: int, glob: Array[Transform3D], bind_bone: PackedInt32Array, bind_pose: Array[Transform3D]) -> void:
@@ -408,7 +424,47 @@ func _resolve_missing(mclips: Dictionary) -> void:
 	for id in range(clip_names.size(), MAX_CLIPS):
 		if id != REST_CLIP:
 			table[id] = table[0]
-	tex = ImageTexture.create_from_image(Image.create_from_data(width, rows, false, Image.FORMAT_RGBAF, data.to_byte_array())) if not is_mount else null
+
+
+## Half-float bone texture: half the memory and bandwidth of RGBA32F, and filterable, so the
+## shader gets the frame interpolation from the sampler (one fetch per texel instead of two).
+## Precision: ~1e-3 relative (a millimetre or two at the extremities).
+static func _make_tex(d: PackedFloat32Array, w: int, h: int) -> ImageTexture:
+	var img := Image.create_from_data(w, h, false, Image.FORMAT_RGBAF, d.to_byte_array())
+	if not legacy_ab:
+		img.convert(Image.FORMAT_RGBAH)
+	return ImageTexture.create_from_image(img)
+
+
+## Normalised phase of the left heel strike (left ankle farthest forward) of each locomotion loop,
+## so Walk <-> Run cross-fades keep the feet in step.
+func _compute_sync() -> void:
+	sync = PackedFloat32Array()
+	sync.resize(MAX_CLIPS)
+	sync.fill(-1.0)
+	var fb: int = bind_of.get(&"Foot.L", -1)
+	if is_mount or fb < 0:
+		return
+	for c in SYNC_CLIPS:
+		if not present.has(c):
+			continue
+		var id: int = clip_ids[c]
+		var ci := table[id]
+		var n := int(ci.y)
+		if n < 3:
+			continue
+		var best := -INF
+		var bf := 0
+		for f in n - 1:
+			var z: float = (_mat_at(int(ci.x) + f, fb) * joint_rest[fb]).z
+			if z > best:
+				best = z
+				bf = f
+		sync[id] = float(bf) / float(n - 1)
+
+
+func sync_phase(id: int) -> float:
+	return sync[id] if id >= 0 and id < sync.size() else -1.0
 
 
 # ==============================================================================
@@ -446,10 +502,7 @@ func _load_cache() -> bool:
 	if names.size() != clip_names.size():
 		return false
 	cached = true
-	for id in table.size():
-		if id < clip_names.size() and not present.has(clip_names[id]):
-			pass
-	tex = ImageTexture.create_from_image(Image.create_from_data(width, rows, false, Image.FORMAT_RGBAF, bytes)) if not is_mount else null
+	tex = _make_tex(data, width, rows) if not is_mount else null
 	return true
 
 
@@ -979,6 +1032,8 @@ func _merge(parts: Array, slots: Dictionary) -> Array:
 func _make_material(slots: Dictionary, alpha: bool) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER_ALPHA if alpha else SHADER_OPAQUE
+	if legacy_ab:
+		m.shader = load("res://render/tests/legacy/crowd_legacy_%s.gdshader" % ("alpha" if alpha else "opaque"))
 	m.render_priority = 0
 	m.set_shader_parameter(&"mat_albedo", slots.albedo)
 	m.set_shader_parameter(&"mat_params", slots.params)

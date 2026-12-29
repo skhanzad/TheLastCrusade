@@ -145,6 +145,32 @@ Destrier, Courser (27 joints incl. `RiderSocket`, `Stirrup_L/R`), Camel (24 join
 - Command view: WASD/arrows pan, Q/E rotate, wheel zoom, middle-drag orbit, LMB select/box, double-click select type, RMB move/attack, RMB-drag formation line, Ctrl+0-9 / 0-9 groups, R run, H halt, F fire at will, G guard, L loose formation, Delete disband, B embody selected unit, Home focus keep, period cycle idle workers, Space/P pause, Esc menu, F1 help.
 - Embodied: WASD move (mounted: W/S gait up/down, A/D steer), mouse look, LMB attack (direction from mouse motion), RMB block (with a bow: aim, LMB draw/release), Shift sprint, Space jump, Tab next soldier in regiment, 1 follow me, 2 hold here, 3 charge, 4 form line, wheel camera distance, V shoulder swap, B or Esc return to command.
 
+## Round 4 contracts (Dec 2026: variety, construction, fire, destruction, controls, cinema)
+
+**Fire arrows.** `Regiment.fire_arrows` (bool) and `fire_ammo` (fire volleys left) are set at spawn from the Defs unit key `"fire_arrows"` (int, bow and crossbow units only). `SimApi.set_fire_arrows(regs, on)` switches them on and off. The real sim fires `fire = true` projectiles while ammo lasts and spends one per volley.
+
+**Fire spread.** `TerrainApi.fuel(x, z)` gives how readily the ground burns (0..1), and `TerrainApi.burn(center, r)` chars the ground and grass. The fire module owns a heat and fuel grid: it ignites from fire arrows, fire pots, burning buildings and collapses; spreads with wind and fuel; and pre-heats neighbouring cells, so areas near a fire catch more easily. Burning cells damage and panic soldiers (via `sim.damage(..., &"fire")` and morale) and ignite buildings through `economy.ignite`.
+
+**Pre-fractured buildings.** `assets/buildings/<Model>_frac.glb` is optional. Its children are `MeshInstance3D` nodes named `chunk_<n>`, in the same model space as `<Model>.glb`, with each pivot at the chunk centroid. The chunks are closed meshes, and their inner faces use a material named `Inner`. Together they rebuild the silhouette. Use 20–150 chunks, bigger at the base. The destruction code detaches chunks as damage stages rise (holes, breaches) and simulates the rest on collapse. With no `_frac` file it falls back to the procedural collapse.
+
+**Construction.** `rts/visuals.gd` shows staged construction driven by `Building.progress` 0..1: marked ground, foundation, walls rising in courses inside scaffolding (with a crane or treadwheel on big buildings), roof framing, finished. Workers on the site play Work.
+
+**Selection.** Selected soldiers are no longer tinted. The command module draws a ring or disc on the ground under each selected soldier, plus banner highlights. `render/crowd.gd set_regiment_highlight` stays only for hover pulses, if anything.
+
+**Siege engines.** Idle engines (no order) pick their own targets only while `Regiment.fire_at_will` is on (the hold-fire toggle); a ram ordered on a gate lines up on its axis, rolls into the passage and batters the doors.
+- `SimApi.engine_fire_now(engine_or_regiment, aim) -> bool`: a siege engine looses at `aim` now, ignoring reload, deployment and ammo (a ram swings at the gate or wall it is battering); false for towers, dead or missing engines.
+- `TerrainApi.set_time_of_day(hours)`: sets the clock (0..24); a running day cycle continues from there.
+- `TerrainApi.waders() -> Array` and `TerrainApi.wildlife_spots() -> PackedVector3Array`: read-only ambient wildlife (wading birds as dicts `{pos, yaw, fly, t, from, to, dur}`, and their wading spots).
+
+**Ownership this round.** Edit Defs only inside your own section with small `Edit` calls, and re-read before each edit.
+- **units:** Defs `UNITS`/`MODELS`, `assets/units` (new models), `ui/roster.gd`.
+- **animation:** `Workflows/Animation`, `render/crowd*` and its shaders, avatar animation blending, `assets/units/manifest.json` clip data.
+- **buildings:** Defs `BUILDINGS` visual and size fields, `assets/buildings`, `rts/visuals.gd`.
+- **fire and destruction:** `fx/**`, `sim/projectiles.gd`, fire state in `rts/economy.gd`, burn masks in `world/veg`.
+- **controls:** `ui/command.gd`, `ui/hud/**`, `ui/markers.gd`, order execution in `sim/regiments.gd`.
+- **performance:** `sim/sim.gd` hot paths, `sim/grid.gd`, `core/nav.gd`, world build time, vegetation draw calls.
+- **cinema:** `cinema/**`, `Cinema.tscn`, `Workflows/Trailer`.
+
 ## Testing
 
 Wrappers (bash): `tools/godot.sh <godot args>` runs the project; `tools/import.sh` re-imports assets under a lock (run it after adding importable files). Never run `--import` or the editor any other way.
@@ -154,7 +180,7 @@ User args go after `--`:
 | Arg | Effect |
 | --- | --- |
 | `--mode conquest\|field\|siege` | battle type (`--battle` alone = conquest) |
-| `--seed N`, `--biome levant\|desert\|river\|coast`, `--size 1536`, `--scale 1.0`, `--time 0.36` | setup |
+| `--seed N`, `--biome levant\|desert\|river\|coast\|marsh`, `--side crusader\|sultanate`, `--weather clear\|haze\|overcast\|storm\|sandstorm`, `--size 1536`, `--scale 1.0`, `--time 0.36` | setup |
 | `--stub sim,fx,...` or `--stub all` | force API base classes for those modules |
 | `--autoplay` | every side is AI controlled |
 | `--bench` | print `BENCH fps=… frame_ms=… soldiers=… draw_calls=…` every second |

@@ -1,23 +1,39 @@
 extends RefCounted
-## Building visuals: model instancing, construction sites (the building rises out of the
-## ground inside timber scaffolding with props from assets/props), decor props around
-## finished buildings, collision bodies (physics layer 2), gate doors and farmland.
-## b.node is the visual root handed to Game.fx.collapse() on destruction; the collision
-## body and the farmland live under the economy node so they can be removed at once.
+## Building visuals: model instancing, staged construction sites, collision bodies (physics
+## layer 2), gate doors and farmland. b.node is the visual root handed to Game.fx.collapse() on
+## destruction; the collision body and the farmland live under the economy node so they can be
+## removed at once.
+##
+## Models come from Buildings/Workflows/citadel (one shared material, see
+## assets/buildings/look/). Each model may have <Model>_site.glb (construction kit: Ground,
+## Footing, Scaffold, Frame, Crane + CraneWheel, Yard) and an entry in assets/buildings/meta.json
+## (struct = top of the masonry, roof = top of the roofs, crane pivot/axis).
+##
+## Construction stages, driven by Building.progress (see stage()):
+##   0.00-0.05  staked ground, string lines, lime outline, materials yard
+##   0.05-0.14  foundation courses rise out of the trench
+##   0.14-0.80  walls rise course by course inside scaffolding (treadwheel crane on big builds)
+##   0.55-0.97  roof framing (rafters, dome centering) where the walls are up
+##   0.80-0.99  roof coverings and timber works go on, bottom up
+##   1.00       scaffolding struck, decor/banners/gardens appear, dust puff
 
 const SITE_PROPS := [[&"Timber", Vector2(-1, 1), 0.4], [&"Tools", Vector2(1, 1), -0.3], [&"Timber", Vector2(1, -1), 1.9]]
-## Decor props scattered around finished buildings by role (purely visual).
+## Decor props around finished buildings that have no model of their own (camps) or a field.
 const DECOR := {
-	&"keep": [&"Well", &"Wagon", &"Crates", &"Barrels", &"Hay"],
-	&"house": [&"Barrels", &"Crates"],
-	&"barracks": [&"TrainingTarget", &"Spears", &"TrainingTarget"],
-	&"range": [&"TrainingTarget", &"TrainingTarget", &"Ammunition"],
-	&"stable": [&"Hay", &"Trough", &"Hay"],
-	&"workshop": [&"Timber", &"Ammunition", &"Tools", &"Wagon"],
-	&"temple": [&"Well"],
 	&"farm": [&"Hay", &"Wagon"],
+	&"camp": [],
 }
-const DECOR_SULTANATE := {&"house": [&"Jars", &"Crates"], &"temple": [&"Fountain"], &"keep": [&"Well", &"Jars", &"Crates", &"Barrels"]}
+const META_PATH := "res://assets/buildings/meta.json"
+const SITE_MAT := "res://assets/buildings/look/building_site.tres"
+const DETAIL_RANGE := 260.0
+
+const FOOT_END := 0.05
+const WALL_START := 0.14
+const WALL_END := 0.80
+const FRAME_START := 0.55
+const FRAME_END := 0.97
+const ROOF_START := 0.80
+const ROOF_END := 0.985
 
 const FARM_SHADER := """
 shader_type spatial;
@@ -54,6 +70,10 @@ void fragment() {
 }
 """
 
+static var _meta := {}
+static var _meta_loaded := false
+static var _site_mat: Material
+
 var eco
 var _wood_mat: StandardMaterial3D
 var _found_mat: StandardMaterial3D
@@ -78,6 +98,27 @@ func _init(e) -> void:
 		_found_mat.albedo_color = Color(0.85, 0.78, 0.68)
 
 
+static func meta(model: StringName) -> Dictionary:
+	if not _meta_loaded:
+		_meta_loaded = true
+		if FileAccess.file_exists(META_PATH):
+			var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(META_PATH))
+			if j is Dictionary:
+				_meta = j
+	return _meta.get(String(model), {})
+
+
+static func site_material() -> Material:
+	if _site_mat == null and ResourceLoader.exists(SITE_MAT):
+		_site_mat = load(SITE_MAT)
+	return _site_mat
+
+
+static func model_key(b: Building) -> StringName:
+	var d := b.def()
+	return d.get("model", d.get("prop", &""))
+
+
 # ---------------------------------------------------------------------------
 # Creation
 # ---------------------------------------------------------------------------
@@ -92,6 +133,8 @@ func make(b: Building, instant: bool) -> void:
 	model.name = "Model"
 	root.add_child(model)
 	b.user["rts.model"] = model
+	b.user["rts.meshes"] = meshes_of(model)
+	prepare(model, _team_color(b))
 	if b.role() == &"gate":
 		_find_doors(b, model)
 	_make_body(b)
@@ -99,12 +142,50 @@ func make(b: Building, instant: bool) -> void:
 		_start_site(b)
 
 
+## Per-instance setup of a freshly instanced model: team colour on the banners, a draw distance
+## on the small "Detail" props. Static so the preview lab and cinema can reuse it.
+static func prepare(model: Node, team: Color) -> void:
+	for mi in meshes_of(model):
+		mi.set_instance_shader_parameter(&"team_color", team)
+		if String(mi.name).begins_with("Detail"):
+			mi.visibility_range_end = DETAIL_RANGE
+			mi.visibility_range_end_margin = 20.0
+
+
+static func meshes_of(n: Node) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		out.append(c as MeshInstance3D)
+	return out
+
+
+## Instances a cached scene; null when the file is missing or failed to load (e.g. while it is
+## being re-imported), so callers fall back instead of erroring.
+func _inst(path: String) -> Node3D:
+	if path == "" or not ResourceLoader.exists(path):
+		return null
+	var ps: PackedScene = eco.scene(path)
+	if ps == null:
+		return null
+	return ps.instantiate() as Node3D
+
+
+func _team_color(b: Building) -> Color:
+	var f := Game.faction(b.faction)
+	if f == null:
+		return Color(0.55, 0.5, 0.42)
+	return f.color
+
+
 func _instance_model(b: Building) -> Node3D:
 	var d := b.def()
 	var path := Defs.building_path(b.type)
 	var n: Node3D
-	if path != "" and ResourceLoader.exists(path):
-		n = eco.scene(path).instantiate()
+	if path != "":
+		n = _inst(path)
+	if n != null:
 		if b.user.has("rts.len") and d.has("prop"):
 			var base: float = Defs.building(b.type).get("size", Vector2(6, 6)).x
 			n.scale.x = float(b.user["rts.len"]) / maxf(0.5, base)
@@ -113,8 +194,8 @@ func _instance_model(b: Building) -> Node3D:
 	var parts: Array = d.get("parts", [])
 	for part in parts:
 		var pp := Defs.prop_path(part[0])
-		if ResourceLoader.exists(pp):
-			var c: Node3D = eco.scene(pp).instantiate()
+		var c := _inst(pp)
+		if c != null:
 			c.position = part[1]
 			c.rotation.y = part[2]
 			n.add_child(c)
@@ -162,7 +243,7 @@ func _make_body(b: Building) -> void:
 		var w := b.size.x
 		var open_w := clampf(w * 0.56, 2.5, 4.0) if b.def().has("prop") else w * 0.3
 		var pier := (w - open_w) * 0.5
-		var arch_h := 4.4 if b.def().has("prop") else b.height * 0.45
+		var arch_h := 4.4 if b.def().has("prop") else b.height * 0.3
 		_box(body, Vector3(pier, b.height, b.size.y), Vector3(-(open_w + pier) * 0.5, b.height * 0.5, 0))
 		_box(body, Vector3(pier, b.height, b.size.y), Vector3((open_w + pier) * 0.5, b.height * 0.5, 0))
 		_box(body, Vector3(open_w, b.height - arch_h, b.size.y), Vector3(0, arch_h + (b.height - arch_h) * 0.5, 0))
@@ -199,40 +280,192 @@ func _resize_body(b: Building, h: float) -> void:
 # ---------------------------------------------------------------------------
 func _start_site(b: Building) -> void:
 	var root := b.node
+	var model: Node3D = b.user.get("rts.model")
+	var key := model_key(b)
+	var site: Node3D = null
+	var path := Defs.building_path(b.type).get_basename() + "_site.glb"
+	if key != &"":
+		site = _inst(path)
+	if site != null:
+		site.name = "Site"
+		if model:
+			site.scale = model.scale
+		root.add_child(site)
+		b.user["rts.site_kit"] = true
+	else:
+		site = _generic_site(b)
+	b.user["rts.site"] = site
+	var m := meta(key)
+	b.user["rts.meta"] = m
+	begin_site(model, site, m)
+	update_site(b)
+
+
+## Generic site for buildings without a site kit (camps, old assets): foundation slab and a
+## box scaffold around the footprint.
+func _generic_site(b: Building) -> Node3D:
 	var site := Node3D.new()
 	site.name = "Site"
-	root.add_child(site)
-	b.user["rts.site"] = site
-	var area := b.size.x * b.size.y
-	# foundation
+	b.node.add_child(site)
 	var fm := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(b.size.x + 1.2, 0.3, b.size.y + 1.2)
 	fm.mesh = bm
-	fm.position.y = 0.0
 	fm.material_override = _found_mat
 	site.add_child(fm)
-	if area > 40.0 and b.role() != &"camp":
+	if b.size.x * b.size.y > 40.0 and b.role() != &"camp":
 		var sc := MeshInstance3D.new()
+		sc.name = "GenericScaffold"
 		sc.mesh = _scaffold_mesh(b.size, b.height)
 		sc.material_override = _wood_mat
 		site.add_child(sc)
 		for p in SITE_PROPS:
 			var path := Defs.prop_path(p[0])
-			if not ResourceLoader.exists(path):
+			var n := _inst(path)
+			if n == null:
 				continue
-			var n: Node3D = eco.scene(path).instantiate()
 			var c: Vector2 = p[1]
 			n.position = Vector3(c.x * (b.size.x * 0.5 + 2.6), 0, c.y * (b.size.y * 0.5 + 2.4))
 			n.rotation.y = p[2]
 			site.add_child(n)
-		var lp := Defs.prop_path(&"Ladder")
-		if ResourceLoader.exists(lp):
-			var ladder: Node3D = eco.scene(lp).instantiate()
-			ladder.position = Vector3(b.size.x * 0.18, 0, b.size.y * 0.5 + 1.6)
-			ladder.rotation = Vector3(-0.22, PI, 0)
-			site.add_child(ladder)
-	update_site(b)
+	return site
+
+
+## Switch a model and its site kit to the construction material (shared by every site).
+static func begin_site(model: Node3D, site: Node3D, _m: Dictionary) -> void:
+	var mat := site_material()
+	if mat == null:
+		return
+	if model:
+		for mi in meshes_of(model):
+			mi.material_override = mat
+	if site:
+		for mi in meshes_of(site):
+			if mi.material_override == null:
+				mi.material_override = mat
+
+
+## Show a site at progress p (0..1). Static: the game and the preview lab call it.
+## Returns the masonry height reached (for the collision body).
+static func stage(model: Node3D, site: Node3D, m: Dictionary, p: float, spin := 0.0) -> float:
+	var struct_h: float = float(m.get("struct", 8.0)) + 0.3
+	var roof_top: float = maxf(float(m.get("roof", 0.0)), struct_h) + 0.6
+	var wall_h := -1.0
+	if p >= WALL_START:
+		wall_h = struct_h * clampf((p - WALL_START) / (WALL_END - WALL_START), 0.0, 1.0)
+	var roof_h := -1.0
+	if p >= ROOF_START:
+		roof_h = roof_top * clampf((p - ROOF_START) / (ROOF_END - ROOF_START), 0.0, 1.0)
+	if model:
+		for mi in meshes_of(model):
+			mi.set_instance_shader_parameter(&"build_h", wall_h)
+			mi.set_instance_shader_parameter(&"roof_h", roof_h)
+			mi.visible = p >= WALL_START - 0.01
+	if site:
+		for c in site.get_children():
+			var n := String(c.name)
+			var vis := true
+			var h := 100000.0
+			if n.begins_with("Footing"):
+				h = lerpf(-0.9, 0.35, clampf((p - FOOT_END) / (WALL_START - FOOT_END), 0.0, 1.0))
+				vis = p >= FOOT_END
+			elif n.begins_with("Scaffold"):
+				vis = p >= WALL_START - 0.02 and p < 0.995
+				h = wall_h + 2.2
+			elif n.begins_with("Frame"):
+				vis = p >= FRAME_START and p < FRAME_END
+				h = wall_h + 1.2
+			elif n.begins_with("Crane"):
+				vis = p >= WALL_START - 0.02 and p < 0.96
+			elif n.begins_with("Ground") or n.begins_with("Yard"):
+				vis = p < 0.995
+			if c is Node3D:
+				(c as Node3D).visible = vis
+			if vis:
+				for mi in meshes_of(c):
+					mi.set_instance_shader_parameter(&"build_h", h)
+					mi.set_instance_shader_parameter(&"roof_h", h)
+			if n.begins_with("Crane") and spin != 0.0:
+				var wheel := c.get_node_or_null("CraneWheel") as Node3D
+				if wheel == null and n.begins_with("CraneWheel"):
+					wheel = c as Node3D
+				if wheel:
+					var cr: Dictionary = m.get("crane", {}) if m.get("crane") is Dictionary else {}
+					var ax: Array = cr.get("axis", [1, 0, 0])
+					wheel.rotate(Vector3(float(ax[0]), float(ax[1]), float(ax[2])).normalized(), spin)
+	return maxf(wall_h, 0.0)
+
+
+func update_site(b: Building) -> void:
+	var model: Node3D = b.user.get("rts.model")
+	if model == null or not is_instance_valid(model):
+		return
+	var p := b.progress
+	var shown: float = b.user.get("rts.shown", -1.0)
+	if absf(shown - p) < 0.002:
+		return
+	var spin := (p - shown) * 260.0 if shown >= 0.0 else 0.0
+	b.user["rts.shown"] = p
+	var site: Node3D = b.user.get("rts.site")
+	if not b.user.get("rts.site_kit", false):
+		site = null
+	var m: Dictionary = b.user.get("rts.meta", {})
+	if m.is_empty():
+		m = {"struct": b.height * 0.75, "roof": b.height}
+	var wall_h := stage(model, site, m, p, spin)
+	var hb: float = b.user.get("rts.body_h", 0.0)
+	var h := maxf(1.0, minf(b.height, wall_h))
+	if h - hb > b.height * 0.1:
+		b.user["rts.body_h"] = h
+		_resize_body(b, h)
+
+
+func finish(b: Building) -> void:
+	var model: Node3D = b.user.get("rts.model")
+	if model and is_instance_valid(model):
+		model.visible = true
+		for mi in meshes_of(model):
+			mi.material_override = null
+	var site: Node3D = b.user.get("rts.site")
+	var had_site := site != null and is_instance_valid(site)
+	if had_site:
+		site.queue_free()
+	b.user.erase("rts.site")
+	b.user.erase("rts.site_kit")
+	if b.role() != &"camp":
+		_resize_body(b, b.height)
+	if had_site and Game.running and Game.fx:
+		# scaffolding struck: a dust puff around the footprint
+		var bas := b.basis()
+		for k in 4:
+			var a := TAU * k / 4.0 + 0.4
+			var off := Vector3(sin(a) * b.size.x * 0.45, 0.5, cos(a) * b.size.y * 0.45)
+			Game.fx.dust(b.pos + bas * off, maxf(3.0, b.size.length() * 0.18), 0.8)
+	_add_decor(b)
+
+
+func _add_decor(b: Building) -> void:
+	if b.is_wall() or b.node == null:
+		return
+	var role := b.role()
+	var list: Array = DECOR.get(role, [])
+	if list.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = b.id * 7919
+	var fld: Vector2 = b.def().get("farm", {}).get("field", Vector2(26, 18))
+	var slots := [Vector3(fld.x * 0.42, 0, fld.y * 0.38), Vector3(-fld.x * 0.4, 0, -fld.y * 0.36)]
+	for i in mini(list.size(), slots.size()):
+		var path := Defs.prop_path(list[i])
+		var n := _inst(path)
+		if n == null:
+			continue
+		var at: Vector3 = slots[i]
+		var world := b.pos + b.basis() * at
+		at.y = Game.terrain.height(world.x, world.z) - b.pos.y
+		n.position = at
+		n.rotation.y = rng.randf_range(-PI, PI)
+		b.node.add_child(n)
 
 
 func _scaffold_mesh(size: Vector2, height: float) -> ArrayMesh:
@@ -264,16 +497,6 @@ func _scaffold_mesh(size: Vector2, height: float) -> ArrayMesh:
 		while lv < top:
 			_add_box(st, Vector3(mid.x, lv, mid.y), Vector3(0.1, 0.1, span), ang)
 			lv += 2.4
-		# a plank walkway on every other level
-		var lw := 4.8
-		while lw < top:
-			var out := Vector2(mid.x, mid.y).normalized() * 0.45
-			_add_box(st, Vector3(mid.x + out.x, lw - 0.05, mid.y + out.y), Vector3(0.9, 0.06, span), ang)
-			lw += 4.8
-		# diagonal brace
-		var dh := minf(top, 3.2)
-		var dl := sqrt(span * span + dh * dh)
-		_add_box(st, Vector3(mid.x, dh * 0.5 + 0.2, mid.y), Vector3(0.08, 0.08, dl), ang, atan2(dh, span))
 	st.generate_normals()
 	var mesh := st.commit()
 	_box_cache[key] = mesh
@@ -297,81 +520,11 @@ func _add_box(st: SurfaceTool, c: Vector3, s: Vector3, yaw := 0.0, pitch := 0.0)
 		st.add_vertex(v[f[3]])
 
 
-func update_site(b: Building) -> void:
-	var model: Node3D = b.user.get("rts.model")
-	if model == null or not is_instance_valid(model):
-		return
-	var p := 0.04 + 0.96 * b.progress
-	var shown: float = b.user.get("rts.shown", -1.0)
-	if absf(shown - p) < 0.004:
-		return
-	b.user["rts.shown"] = p
-	model.position.y = -b.height * (1.0 - p) * 1.02
-	var hb: float = b.user.get("rts.body_h", 0.0)
-	var h := maxf(1.0, b.height * p)
-	if h - hb > b.height * 0.1:
-		b.user["rts.body_h"] = h
-		_resize_body(b, h)
-
-
-func finish(b: Building) -> void:
-	var model: Node3D = b.user.get("rts.model")
-	if model and is_instance_valid(model):
-		model.position.y = 0.0
-	var site: Node3D = b.user.get("rts.site")
-	if site and is_instance_valid(site):
-		site.queue_free()
-	b.user.erase("rts.site")
-	if b.role() != &"camp":
-		_resize_body(b, b.height)
-	_add_decor(b)
-
-
-func _add_decor(b: Building) -> void:
-	if b.is_wall() or b.node == null:
-		return
-	var role := b.role()
-	var f := Game.faction(b.faction)
-	var list: Array = DECOR.get(role, [])
-	if f and f.culture == &"sultanate" and DECOR_SULTANATE.has(role):
-		list = DECOR_SULTANATE[role]
-	if list.is_empty():
-		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = b.id * 7919
-	var hx := b.size.x * 0.5
-	var hz := b.size.y * 0.5
-	var slots := [Vector3(-hx - 1.6, 0, hz * 0.3), Vector3(hx + 1.6, 0, hz * 0.2), Vector3(-hx * 0.6, 0, hz + 2.0),
-		Vector3(hx * 0.65, 0, hz + 2.2), Vector3(-hx - 1.5, 0, -hz * 0.5), Vector3(hx + 1.5, 0, -hz * 0.6)]
-	if role == &"farm":
-		var fld: Vector2 = b.def().farm.get("field", Vector2(26, 18))
-		slots = [Vector3(fld.x * 0.42, 0, fld.y * 0.38), Vector3(-fld.x * 0.4, 0, -fld.y * 0.36)]
-	for i in mini(list.size(), slots.size()):
-		var path := Defs.prop_path(list[i])
-		if not ResourceLoader.exists(path):
-			continue
-		var n: Node3D = eco.scene(path).instantiate()
-		var at: Vector3 = slots[i]
-		var world := b.pos + b.basis() * at
-		at.y = Game.terrain.height(world.x, world.z) - b.pos.y
-		n.position = at
-		n.rotation.y = rng.randf_range(-PI, PI) if list[i] != &"TrainingTarget" else 0.0
-		b.node.add_child(n)
-
-
 # ---------------------------------------------------------------------------
-# Damage and removal
+# Damage and removal (fx owns the damage visuals: overlays, holes, collapse)
 # ---------------------------------------------------------------------------
-func on_stage(b: Building, stage: int) -> void:
-	var model: Node3D = b.user.get("rts.model")
-	if model == null or not is_instance_valid(model) or b.is_wall():
-		return
-	if stage >= 2:
-		model.rotation.z = 0.025
-		model.position.y = -0.3
-	else:
-		model.rotation.z = 0.0
-		model.position.y = 0.0
+func on_stage(_b: Building, _stage: int) -> void:
+	pass
 
 
 func on_destroyed(b: Building) -> void:
@@ -379,6 +532,7 @@ func on_destroyed(b: Building) -> void:
 	var site: Node3D = b.user.get("rts.site")
 	if site and is_instance_valid(site):
 		site.queue_free()
+	b.user.erase("rts.site")
 	_free_field(b)
 
 

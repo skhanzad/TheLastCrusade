@@ -26,6 +26,9 @@ const BUILD_REACH_DEFAULT := 75.0
 ## Fire: fraction of max hp lost per second at full fire (times flammability).
 const FIRE_DPS := 0.012
 const FIRE_SPREAD_GAP := 10.0
+## A single fire arrow lights a building only now and then: chance per arrow x flammability
+## (tents and thatch ~25%, timber ~20%, a stone keep's roof and hoardings ~5%, walls never).
+const FIRE_ARROW_CATCH := 0.25
 ## Construction speed exponent for several builders (n^k).
 const BUILDER_EXP := 0.75
 
@@ -611,6 +614,8 @@ func _rubble_nav(b: Building) -> void:
 				for g in Game.nav.grids:
 					if not g.is_point_solid(c):
 						g.set_point_weight_scale(c, 3.0)
+				if Game.sim and Game.sim.get(&"grid"):
+					Game.sim.grid.set_ground_rect(Game.nav.cell_center(c), 1.0, 0.6)   # soldiers wade through it slower too
 
 
 # ===========================================================================
@@ -694,6 +699,10 @@ func damage_building(b: Building, amount: float, pos: Vector3, kind: StringName 
 	if kind == &"fire":
 		ignite(b, amount * 0.02, attacker_faction)
 		mult *= flammability(b)
+	elif kind == &"fire_arrow":
+		mult = KIND_MULT[&"fire"] * flammability(b)
+		if randf() < FIRE_ARROW_CATCH * flammability(b):
+			ignite(b, 0.12, attacker_faction)
 	elif kind in HAND_KINDS and _is_masonry(b):
 		# swords and axes barely scratch masonry: a keep falls to engines, rams and fire,
 		# or to a long storm by a big army (~7 min for 300 men on an 8000 hp keep)
@@ -771,6 +780,12 @@ func flammability(b: Building) -> float:
 	return 0.6
 
 
+## How big a fire a building can hold: timber and thatch burn whole (1.0); stone keeps,
+## towers and temples only burn their roofs, floors and hoardings (0.3-0.6).
+func fire_cap(b: Building) -> float:
+	return clampf(0.25 + flammability(b) * 1.1, 0.3, 1.0)
+
+
 func ignite(b: Building, amount: float, _by_faction := -1) -> void:
 	if b == null or not b.alive:
 		return
@@ -778,7 +793,7 @@ func ignite(b: Building, amount: float, _by_faction := -1) -> void:
 	if fl <= 0.0 or amount <= 0.0:
 		return
 	var was := b.fire
-	b.fire = clampf(b.fire + amount * fl, 0.0, 1.0)
+	b.fire = clampf(b.fire + amount * fl, 0.0, fire_cap(b))
 	if was <= 0.0 and b.fire > 0.0 and b not in burning:
 		burning.append(b)
 		b.user["rts.fire_vis"] = 0.0
@@ -824,7 +839,7 @@ func _tick_fire(dt: float) -> void:
 		elif b.fire < 0.12:
 			b.fire -= 0.015 * dt
 		else:
-			b.fire = minf(1.0, b.fire + 0.035 * fl * dt)
+			b.fire = minf(fire_cap(b), b.fire + 0.035 * fl * dt)
 		if b.fire <= 0.0:
 			b.fire = 0.0
 			_stop_fire(b)
@@ -863,8 +878,8 @@ func destroy_building(b: Building) -> void:
 	sites.erase(b)
 	gates.erase(b)
 	_unblock_nav(b)
-	if b.is_wall():
-		_rubble_nav(b)
+	if b.role() != &"camp" and b.role() != &"farm":
+		_rubble_nav(b)       # rubble: walkable but slow (walls, towers, houses alike)
 	if b.user.has("rts.fire_id") or b.user.has("rts.fire_snd"):
 		_stop_fire(b)
 	burning.erase(b)
@@ -1274,6 +1289,10 @@ func _on_projectile_impact(kind: StringName, pos: Vector3, radius: float, factio
 			amount = 0.06
 		_:
 			return
+	if radius <= 0.5:
+		# a fire arrow: direct hits are rolled in damage_building (&"fire_arrow"); one that
+		# lands beside a building lights the grass (fx wildfire), and the grass the building
+		return
 	for b in buildings:
 		if not b.alive or b.faction == faction:
 			continue

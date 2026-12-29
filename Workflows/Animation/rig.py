@@ -1,4 +1,6 @@
 """Per-character calibration of the shared 23-joint rig: lengths, foot pivots, weapon frames, classes."""
+import json
+from pathlib import Path
 import numpy as np
 from glb import Glb
 from skel import Skeleton, frame, align
@@ -45,7 +47,8 @@ class Rig:
         self.model = model
         self.cls = CLASS[model]
         self.two_handed = model in TWO_HANDED
-        self.glb = Glb(path or source(model))
+        self.src = Path(path or source(model))
+        self.glb = Glb(self.src)
         sk = self.sk = Skeleton(self.glb)
         self.mesh = mesh_arrays(self.glb)
         I = sk.idx
@@ -114,6 +117,7 @@ class Rig:
             proj = (q - hand) @ ax
             lo, hi = proj.min(), proj.max()
             shaft_cls = self.cls in ('spear', 'banner', 'poleaxe', 'tool', 'staff', 'dane_axe', 'bow')
+            brace = 0.0
             bc = None
             if shaft_cls:
                 below = q[((q - hand) @ np.array([0, -1.0, 0])) > 0.3]
@@ -157,17 +161,36 @@ class Rig:
                 edge = nrm_
                 kind = 'shield'
             if self.cls == 'bow' and s == 'L':
-                # bow facing: grip protrudes toward the target relative to the limb middles
+                # bow facing (toward the target): a braced bow's grip always stands forward of its string, which runs
+                # tip to tip.  (The limb middles are no guide: reflex bows bulge forward of the grip, so the old
+                # grip-minus-limb-middles rule turned these bows string-forward and twisted the bow wrist ~120 deg.)
                 pj = (q - hand) @ ax
-                mids = q[(np.abs(pj) > 0.35 * pj.max()) & (np.abs(pj) < 0.65 * pj.max())]
-                facing = gpnt - mids.mean(0)
+                top, bot = q[np.argmax(pj)], q[np.argmin(pj)]
+                ch = (top - bot) / np.linalg.norm(top - bot)
+                facing = gpnt - (bot + ch * ((gpnt - bot) @ ch))
+                brace = float(np.linalg.norm(facing))     # brace height: string to grip
                 edge = facing
             edge = edge - ax * (edge @ ax)
             edge /= np.linalg.norm(edge)
             Rh = self.R[hn]
-            self.prop[s] = dict(kind=kind, axis_w=ax, edge_w=edge, axis=Rh.T @ ax, edge=Rh.T @ edge,
+            self.prop[s] = dict(kind=kind, axis_w=ax, edge_w=edge, axis=Rh.T @ ax, edge=Rh.T @ edge, brace=brace,
                                 grip=Rh.T @ (gpnt - hand), lo=float(proj.min()), hi=float(proj.max()),
                                 len_fwd=float(proj.max()), len_back=float(-proj.min()))
+        # a modelled prop with an explicit frame (<source>.prop.json, e.g. Workflows/Roster/xbow_prop.py): its grip
+        # point, axis and edge are exact (a crossbow's prod spans as wide as its tiller is long: no fit tells them apart)
+        sc = self.src.with_suffix('.prop.json')
+        if sc.exists():
+            d = json.loads(sc.read_text())
+            hn = d.get('joint', 'Hand.R')
+            s = hn[-1]
+            Rh = self.R[hn]
+            ax, e = np.array(d['axis'], float), np.array(d['edge'], float)
+            self.prop[s] = dict(d, kind=d.get('kind', 'blade'), axis_w=ax, edge_w=e, axis=Rh.T @ ax, edge=Rh.T @ e,
+                                brace=0.0, grip=Rh.T @ (np.array(d['origin'], float) - self.p[hn]), lo=float(d['lo']),
+                                hi=float(d['hi']), len_fwd=float(d['hi']), len_back=float(-d['lo']),
+                                crossbow='stirrup' in d, pin=True)
+            if 'first_vertex' in d:
+                self.prop_mask[int(d['first_vertex']):] = True
         # empty hands get a virtual frame: axis = forearm direction, edge = character forward
         for s in 'RL':
             if s in self.prop:

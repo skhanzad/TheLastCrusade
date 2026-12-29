@@ -1,0 +1,1324 @@
+{
+ "AxeSmithy": {
+  "size": [
+   21.0,
+   17.0
+  ],
+  "min": [
+   -10.57,
+   -1.2,
+   -8.65
+  ],
+  "max": [
+   10.65,
+   12.44,
+   8.43
+  ],
+  "struct": 11.8,
+  "roof": 11.93,
+  "tris": 11922,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 26,
+  "frac_tris": 18768,
+  "crane": {
+   "pivot": [
+    -8.3,
+    2.5,
+    6.3
+   ],
+   "axis": [
+    -0.604596502880142,
+    0.0,
+    -0.79653190061987
+   ]
+  },
+  "secs": 8.6
+ },
+ "BannerGate": {
+  "size": [
+   18.0,
+   13.0
+  ],
+  "min": [
+   -9.3,
+   -1.2,
+   -6.97
+  ],
+  "max": [
+   9.3,
+   20.65,
+   6.85
+  ],
+  "struct": 18.7,
+  "roof": 0.0,
+  "tris": 10404,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 150,
+  "frac_tris": 88312,
+  "crane": {
+   "pivot": [
+    0.0,
+    2.5,
+    8.0
+   ],
+   "axis": [
+    -1.0,
+    0.0,
+    -1.2246467991473532e-16
+   ]
+  },
+  "secs": 30.1
+ },
+ "BaronsTower": {
+  "size": [
+   12.0,
+   12.0
+  ],
+  "min": [
+   -5.9,
+   -1.2,
+   -5.9
+  ],
+  "max": [
+   6.1,
+   25.45,
+   6.47
+  ],
+  "struct": 20.6,
+  "roof": 22.17,
+  "tris": 6226,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 64,
+  "frac_tris": 27900,
+  "crane": {
+   "pivot": [
+    -7.5,
+    2.5,
+    0.0
+   ],
+   "axis": [
+    6.123233995736766e-17,
+    0.0,
+    -1.0
+   ]
+  },
+  "secs": 8.2
+ },
+ "BowyersYard": {
+  "size": [
+   17.0,
+   13.0
+  ],
+  "min": [
+   -8.62,
+   -1.0,
+   -6.66
+  ],
+  "max": [
+   8.66,
+   9.82,
+   6.5
+  ],
+  "struct": 8.6,
+  "roof": 0.0,
+  "tris": 7787,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 20,
+  "frac_tris": 14021,
+  "crane": null,
+  "secs": 3.6
+ },
+ "Cathedral": {
+  "size": [
+   22.0,
+   36.0
+  ],
+  "min": [
+   -11.5,
+   -1.2,
+   -17.6
+  ],
+  "max": [
+   11.5,
+   35.5,
+   17.7
+  ],
+  "struct": 25.98,
+  "roof": 33.85,
+  "tris": 35738,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 149,
+  "frac_tris": 128823,
+  "crane": {
+   "pivot": [
+    -8.8,
+    2.5,
+    15.8
+   ],
+   "axis": [
+    -0.8736351363547861,
+    0.0,
+    -0.48658159493177955
+   ]
+  },
+  "secs": 48.9
+ },
+ "ChapterHouse": {
+  "size": [
+   22.0,
+   18.0
+  ],
+  "min": [
+   -11.34,
+   -1.2,
+   -9.22
+  ],
+  "max": [
+   11.34,
+   18.85,
+   9.95
+  ],
+  "struct": 13.6,
+  "roof": 17.45,
+  "tris": 18354,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 99,
+  "frac_tris": 61273,
+  "crane": {
+   "pivot": [
+    -12.5,
+    2.5,
+    0.0
+   ],
+   "axis": [
+    6.123233995736766e-17,
+    0.0,
+    -1.0
+   ]
+  },
+  "secs": 33.8
+ },
+ "CitadelBarracks": {
+  "size": [
+   20.0,
+   15.0
+  ],
+  "min": [
+   -10.16,
+   -1.2,
+   -7.66
+  ],
+  "max": [
+   10.4,
+   14.05,
+   7.93
+  ],
+  "struct": 11.45,
+  "roof": 0.0,
+  "tris": 13606,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 58,
+  "frac_tris": 36170,
+  "crane": {
+   "pivot": [
+    0.0,
+    2.5,
+    9.0
+   ],
+   "axis": [
+    -1.0,
+    0.0,
+    -1.2246467991473532e-16
+   ]
+  },
+  "secs": 18.6
+ },
+ "DucalManor": {
+  "size": [
+   17.0,
+   14.0
+  ],
+  "min": [
+   -8.55,
+   -1.2,
+   -7.43
+  ],
+  "max": [
+   9.2,
+   17.45,
+   7.22
+  ],
+  "struct": 14.0,
+  "roof": 11.56,
+  "tris": 10676,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 58,
+  "frac_tris": 29654,
+  "crane": {
+   "pivot": [
+    -10.0,
+    2.5,
+    0.0
+   ],
+   "axis": [
+    6.123233995736766e-17,
+    0.0,
+    -1.0
+   ]
+  },
+  "secs": 10.4
+ },
+ "EmeraldPalace": {
+  "size": [
+   30.0,
+   26.0
+  ],
+  "min": [
+   -15.5,
+   -1.2,
+   -13.5
+  ],
+  "max": [
+   15.5,
+   25.01,
+   13.5
+  ],
+  "struct": 18.03,
+  "roof": 23.65,
+  "tris": 58008,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 147,
+  "frac_tris": 140339,
+  "crane": {
+   "pivot": [
+    -17.6,
+    2.5,
+    5.2
+   ],
+   "axis": [
+    -0.28334614101740235,
+    0.0,
+    -0.9590177080589004
+   ]
+  },
+  "secs": 84.0
+ },
+ "EmirsFort": {
+  "size": [
+   26.0,
+   24.0
+  ],
+  "min": [
+   -13.23,
+   -1.2,
+   -12.23
+  ],
+  "max": [
+   13.23,
+   32.75,
+   12.15
+  ],
+  "struct": 27.9,
+  "roof": 27.43,
+  "tris": 39059,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 150,
+  "frac_tris": 116305,
+  "crane": {
+   "pivot": [
+    0.0,
+    2.5,
+    13.5
+   ],
+   "axis": [
+    -1.0,
+    0.0,
+    -1.2246467991473532e-16
+   ]
+  },
+  "secs": 43.7
+ },
+ "FarisStables": {
+  "size": [
+   22.0,
+   16.0
+  ],
+  "min": [
+   -11.12,
+   -1.0,
+   -8.12
+  ],
+  "max": [
+   11.12,
+   11.56,
+   8.45
+  ],
+  "struct": 10.85,
+  "roof": 0.0,
+  "tris": 12570,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 63,
+  "frac_tris": 34863,
+  "crane": {
+   "pivot": [
+    0.0,
+    2.5,
+    9.5
+   ],
+   "axis": [
+    -1.0,
+    0.0,
+    -1.2246467991473532e-16
+   ]
+  },
+  "secs": 13.9
+ },
+ "FletchersRange": {
+  "size": [
+   17.0,
+   13.0
+  ],
+  "min": [
+   -8.6,
+   -1.2,
+   -6.76
+  ],
+  "max": [
+   8.55,
+   12.25,
+   6.4
+  ],
+  "struct": 9.2,
+  "roof": 9.26,
+  "tris": 8000,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 29,
+  "frac_tris": 15846,
+  "crane": {
+   "pivot": [
+    -6.3,
+    2.5,
+    4.3
+   ],
+   "axis": [
+    -0.5637435644534683,
+    0.0,
+    -0.8259498735015934
+   ]
+  },
+  "secs": 5.5
+ },
+ "FountainHouse": {
+  "size": [
+   13.0,
+   12.0
+  ],
+  "min": [
+   -6.62,
+   -1.0,
+   -6.12
+  ],
+  "max": [
+   6.62,
+   9.85,
+   6.47
+  ],
+  "struct": 9.4,
+  "roof": 0.0,
+  "tris": 10042,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 33,
+  "frac_tris": 22922,
+  "crane": {
+   "pivot": [
+    0.0,
+    2.5,
+    7.5
+   ],
+   "axis": [
+    -1.0,
+    0.0,
+    -1.2246467991473532e-16
+   ]
+  },
+  "secs": 7.7
+ },
+ "FrankHall": {
+  "size": [
+   8.5,
+   7.9
+  ],
+  "min": [
+   -4.25,
+   -1.2,
+   -3.95
+  ],
+  "max": [
+   4.25,
+   9.64,
+   3.23
+  ],
+  "struct": 8.2,
+  "roof": 8.46,
+  "tris": 3032,
+  "culture": "crusader",
+  "kind": "village",
+  "secs": 0.5
+ },
+ "FrankHouse": {
+  "size": [
+   9.1,
+   6.1
+  ],
+  "min": [
+   -4.55,
+   -1.2,
+   -2.95
+  ],
+  "max": [
+   4.55,
+   6.54,
+   3.05
+  ],
+  "struct": 5.2,
+  "roof": 5.46,
+  "tris": 2037,
+  "culture": "crusader",
+  "kind": "village",
+  "secs": 0.3
+ },
+ "GovernorsDiwan": {
+  "size": [
+   17.0,
+   15.0
+  ],
+  "min": [
+   -8.66,
+   -1.0,
+   -7.58
+  ],
+  "max": [
+   9.0,
+   14.42,
+   8.0
+  ],
+  "struct": 11.53,
+  "roof": 13.84,
+  "tris": 22519,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 64,
+  "frac_tris": 51109,
+  "crane": {
+   "pivot": [
+    -11.1,
+    2.5,
+    3.0
+   ],
+   "axis": [
+    -0.2609090251427747,
+    0.0,
+    -0.9653633930282663
+   ]
+  },
+  "secs": 30.3
+ },
+ "HarvestFarm": {
+  "size": [
+   13.0,
+   10.0
+  ],
+  "min": [
+   -6.65,
+   -1.2,
+   -5.25
+  ],
+  "max": [
+   6.58,
+   8.3,
+   6.14
+  ],
+  "struct": 7.9,
+  "roof": 8.3,
+  "tris": 5700,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 21,
+  "frac_tris": 11245,
+  "crane": null,
+  "secs": 3.3
+ },
+ "KingdomGate": {
+  "size": [
+   8.0,
+   7.4
+  ],
+  "min": [
+   -5.05,
+   -1.2,
+   -5.3
+  ],
+  "max": [
+   5.05,
+   16.65,
+   4.3
+  ],
+  "struct": 12.9,
+  "roof": 15.72,
+  "tris": 5866,
+  "culture": "crusader",
+  "kind": "prop",
+  "chunks": 90,
+  "frac_tris": 34743,
+  "crane": {
+   "pivot": [
+    -6.6,
+    2.5,
+    1.4800000000000002
+   ],
+   "axis": [
+    -0.2188085396645803,
+    0.0,
+    -0.9757678120177227
+   ]
+  },
+  "secs": 6.9
+ },
+ "KingdomRuin": {
+  "size": [
+   6.2,
+   4.0
+  ],
+  "min": [
+   -3.47,
+   -1.0,
+   -3.88
+  ],
+  "max": [
+   4.26,
+   2.48,
+   4.21
+  ],
+  "struct": 2.48,
+  "roof": 0.0,
+  "tris": 716,
+  "culture": "crusader",
+  "kind": "prop",
+  "secs": 0.2
+ },
+ "KingdomTower": {
+  "size": [
+   9.6,
+   9.6
+  ],
+  "min": [
+   -5.1,
+   -1.2,
+   -6.45
+  ],
+  "max": [
+   5.1,
+   20.85,
+   5.06
+  ],
+  "struct": 16.0,
+  "roof": 18.2,
+  "tris": 3992,
+  "culture": "crusader",
+  "kind": "prop",
+  "chunks": 90,
+  "frac_tris": 31778,
+  "crane": {
+   "pivot": [
+    -7.4,
+    2.5,
+    1.92
+   ],
+   "axis": [
+    -0.2511437332243818,
+    0.0,
+    -0.9679498051356386
+   ]
+  },
+  "secs": 6.1
+ },
+ "KingdomWall": {
+  "size": [
+   6.2,
+   4.0
+  ],
+  "min": [
+   -3.22,
+   -1.2,
+   -2.75
+  ],
+  "max": [
+   3.22,
+   8.72,
+   1.65
+  ],
+  "struct": 7.1,
+  "roof": 0.0,
+  "tris": 1462,
+  "culture": "crusader",
+  "kind": "prop",
+  "chunks": 40,
+  "frac_tris": 9098,
+  "crane": null,
+  "secs": 1.4
+ },
+ "ManuscriptLibrary": {
+  "size": [
+   17.0,
+   14.0
+  ],
+  "min": [
+   -8.66,
+   -1.0,
+   -7.12
+  ],
+  "max": [
+   8.66,
+   14.25,
+   7.45
+  ],
+  "struct": 11.23,
+  "roof": 13.67,
+  "tris": 21134,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 64,
+  "frac_tris": 48544,
+  "crane": {
+   "pivot": [
+    -11.1,
+    2.5,
+    2.8000000000000003
+   ],
+   "axis": [
+    -0.24459046274898041,
+    0.0,
+    -0.9696264773263154
+   ]
+  },
+  "secs": 13.8
+ },
+ "Monastery": {
+  "size": [
+   22.0,
+   20.0
+  ],
+  "min": [
+   -10.9,
+   -1.2,
+   -10.2
+  ],
+  "max": [
+   10.95,
+   22.65,
+   10.4
+  ],
+  "struct": 16.8,
+  "roof": 21.25,
+  "tris": 20849,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 114,
+  "frac_tris": 56261,
+  "crane": {
+   "pivot": [
+    -12.5,
+    2.5,
+    0.0
+   ],
+   "axis": [
+    6.123233995736766e-17,
+    0.0,
+    -1.0
+   ]
+  },
+  "secs": 19.4
+ },
+ "MosqueCourt": {
+  "size": [
+   24.0,
+   24.0
+  ],
+  "min": [
+   -12.49,
+   -1.0,
+   -12.0
+  ],
+  "max": [
+   12.45,
+   26.54,
+   12.49
+  ],
+  "struct": 22.22,
+  "roof": 26.03,
+  "tris": 35380,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 109,
+  "frac_tris": 77596,
+  "crane": {
+   "pivot": [
+    -14.6,
+    2.5,
+    4.800000000000001
+   ],
+   "axis": [
+    -0.31232107494158523,
+    0.0,
+    -0.9499766029473213
+   ]
+  },
+  "secs": 53.3
+ },
+ "PalaceArsenal": {
+  "size": [
+   21.0,
+   17.0
+  ],
+  "min": [
+   -10.66,
+   -1.0,
+   -8.58
+  ],
+  "max": [
+   10.62,
+   13.15,
+   8.7
+  ],
+  "struct": 12.4,
+  "roof": 8.7,
+  "tris": 9316,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 41,
+  "frac_tris": 23302,
+  "crane": {
+   "pivot": [
+    -8.3,
+    2.5,
+    6.3
+   ],
+   "axis": [
+    -0.604596502880142,
+    0.0,
+    -0.79653190061987
+   ]
+  },
+  "secs": 10.7
+ },
+ "PikeBarracks": {
+  "size": [
+   20.0,
+   15.0
+  ],
+  "min": [
+   -10.25,
+   -1.2,
+   -7.8
+  ],
+  "max": [
+   10.9,
+   13.25,
+   8.3
+  ],
+  "struct": 10.6,
+  "roof": 10.36,
+  "tris": 11928,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 59,
+  "frac_tris": 31574,
+  "crane": {
+   "pivot": [
+    -11.5,
+    2.5,
+    0.0
+   ],
+   "axis": [
+    6.123233995736766e-17,
+    0.0,
+    -1.0
+   ]
+  },
+  "secs": 18.2
+ },
+ "RoyalKeep": {
+  "size": [
+   26.0,
+   24.0
+  ],
+  "min": [
+   -13.0,
+   -1.2,
+   -12.0
+  ],
+  "max": [
+   13.25,
+   35.55,
+   12.09
+  ],
+  "struct": 27.7,
+  "roof": 31.3,
+  "tris": 20964,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 150,
+  "frac_tris": 97430,
+  "crane": {
+   "pivot": [
+    -10.8,
+    2.5,
+    9.8
+   ],
+   "axis": [
+    -0.6719899065131263,
+    0.0,
+    -0.7405603051369144
+   ]
+  },
+  "secs": 28.4
+ },
+ "SignalTower": {
+  "size": [
+   12.0,
+   12.0
+  ],
+  "min": [
+   -6.06,
+   -1.2,
+   -6.35
+  ],
+  "max": [
+   6.06,
+   25.75,
+   6.06
+  ],
+  "struct": 23.15,
+  "roof": 0.0,
+  "tris": 8370,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 57,
+  "frac_tris": 27062,
+  "crane": {
+   "pivot": [
+    -7.5,
+    2.5,
+    0.0
+   ],
+   "axis": [
+    6.123233995736766e-17,
+    0.0,
+    -1.0
+   ]
+  },
+  "secs": 5.1
+ },
+ "SultanateGate": {
+  "size": [
+   8.0,
+   7.4
+  ],
+  "min": [
+   -4.95,
+   -1.2,
+   -5.1
+  ],
+  "max": [
+   4.95,
+   16.65,
+   4.3
+  ],
+  "struct": 15.0,
+  "roof": 0.0,
+  "tris": 6068,
+  "culture": "sultanate",
+  "kind": "prop",
+  "chunks": 90,
+  "frac_tris": 36520,
+  "crane": {
+   "pivot": [
+    -6.6,
+    2.5,
+    1.4800000000000002
+   ],
+   "axis": [
+    -0.2188085396645803,
+    0.0,
+    -0.9757678120177227
+   ]
+  },
+  "secs": 13.5
+ },
+ "SultanateRuin": {
+  "size": [
+   6.2,
+   4.0
+  ],
+  "min": [
+   -3.68,
+   -1.0,
+   -3.8
+  ],
+  "max": [
+   4.3,
+   2.56,
+   4.08
+  ],
+  "struct": 2.56,
+  "roof": 0.0,
+  "tris": 716,
+  "culture": "sultanate",
+  "kind": "prop",
+  "secs": 0.2
+ },
+ "SultanateTower": {
+  "size": [
+   9.8,
+   9.8
+  ],
+  "min": [
+   -5.2,
+   -1.2,
+   -6.35
+  ],
+  "max": [
+   5.2,
+   19.85,
+   5.2
+  ],
+  "struct": 16.6,
+  "roof": 0.0,
+  "tris": 7132,
+  "culture": "sultanate",
+  "kind": "prop",
+  "chunks": 90,
+  "frac_tris": 34420,
+  "crane": {
+   "pivot": [
+    -7.5,
+    2.5,
+    1.9600000000000002
+   ],
+   "axis": [
+    -0.2528419828451728,
+    0.0,
+    -0.9675075874177532
+   ]
+  },
+  "secs": 11.1
+ },
+ "SultanateWall": {
+  "size": [
+   6.2,
+   4.0
+  ],
+  "min": [
+   -3.15,
+   -1.2,
+   -2.75
+  ],
+  "max": [
+   3.15,
+   9.07,
+   1.65
+  ],
+  "struct": 7.1,
+  "roof": 0.0,
+  "tris": 1641,
+  "culture": "sultanate",
+  "kind": "prop",
+  "chunks": 40,
+  "frac_tris": 9265,
+  "crane": null,
+  "secs": 3.1
+ },
+ "VillageBakehouse": {
+  "size": [
+   13.0,
+   11.0
+  ],
+  "min": [
+   -6.62,
+   -1.2,
+   -5.62
+  ],
+  "max": [
+   6.4,
+   9.94,
+   5.4
+  ],
+  "struct": 9.3,
+  "roof": 9.06,
+  "tris": 7649,
+  "culture": "crusader",
+  "kind": "building",
+  "chunks": 25,
+  "frac_tris": 14267,
+  "crane": {
+   "pivot": [
+    -4.3,
+    2.5,
+    3.3
+   ],
+   "axis": [
+    -0.6088187851390505,
+    0.0,
+    -0.7933093260902777
+   ]
+  },
+  "secs": 4.3
+ },
+ "VillageChapel": {
+  "size": [
+   12.6,
+   7.6
+  ],
+  "min": [
+   -5.91,
+   -0.8,
+   -3.8
+  ],
+  "max": [
+   6.27,
+   12.07,
+   3.29
+  ],
+  "struct": 10.27,
+  "roof": 8.13,
+  "tris": 3128,
+  "culture": "crusader",
+  "kind": "village",
+  "secs": 0.6
+ },
+ "VillageHouseA": {
+  "size": [
+   6.9,
+   5.9
+  ],
+  "min": [
+   -3.45,
+   -1.2,
+   -2.94
+  ],
+  "max": [
+   3.04,
+   4.21,
+   2.85
+  ],
+  "struct": 3.3,
+  "roof": 0.0,
+  "tris": 1378,
+  "culture": "any",
+  "kind": "village",
+  "secs": 0.2
+ },
+ "VillageHouseB": {
+  "size": [
+   7.6,
+   6.7
+  ],
+  "min": [
+   -3.78,
+   -1.0,
+   -3.3
+  ],
+  "max": [
+   3.8,
+   3.55,
+   3.33
+  ],
+  "struct": 3.1,
+  "roof": 0.0,
+  "tris": 1366,
+  "culture": "any",
+  "kind": "village",
+  "secs": 0.2
+ },
+ "VillageHouseC": {
+  "size": [
+   9.1,
+   8.4
+  ],
+  "min": [
+   -4.55,
+   -1.2,
+   -3.84
+  ],
+  "max": [
+   4.55,
+   4.21,
+   4.2
+  ],
+  "struct": 3.7,
+  "roof": 0.0,
+  "tris": 2579,
+  "culture": "any",
+  "kind": "village",
+  "secs": 0.4
+ },
+ "VillageHut": {
+  "size": [
+   5.9,
+   4.9
+  ],
+  "min": [
+   -2.5,
+   -1.0,
+   -2.4
+  ],
+  "max": [
+   2.95,
+   3.71,
+   2.45
+  ],
+  "struct": 2.9,
+  "roof": 0.0,
+  "tris": 1186,
+  "culture": "any",
+  "kind": "village",
+  "secs": 0.2
+ },
+ "VillageOlivePress": {
+  "size": [
+   9.6,
+   7.7
+  ],
+  "min": [
+   -4.44,
+   -1.2,
+   -3.74
+  ],
+  "max": [
+   4.81,
+   4.28,
+   3.05
+  ],
+  "struct": 3.7,
+  "roof": 0.0,
+  "tris": 2409,
+  "culture": "any",
+  "kind": "village",
+  "secs": 0.3
+ },
+ "VillagePen": {
+  "size": [
+   8.2,
+   6.2
+  ],
+  "min": [
+   -4.12,
+   -0.3,
+   -3.12
+  ],
+  "max": [
+   4.12,
+   2.48,
+   3.12
+  ],
+  "struct": 1.4,
+  "roof": 2.48,
+  "tris": 606,
+  "culture": "any",
+  "kind": "village",
+  "secs": 0.1
+ },
+ "VillageQubba": {
+  "size": [
+   7.4,
+   7.6
+  ],
+  "min": [
+   -3.5,
+   -1.0,
+   -3.4
+  ],
+  "max": [
+   3.7,
+   5.4,
+   3.47
+  ],
+  "struct": 5.4,
+  "roof": 0.0,
+  "tris": 1869,
+  "culture": "any",
+  "kind": "village",
+  "secs": 0.3
+ },
+ "VillageTwoStorey": {
+  "size": [
+   9.5,
+   6.7
+  ],
+  "min": [
+   -3.94,
+   -1.2,
+   -3.34
+  ],
+  "max": [
+   4.77,
+   6.95,
+   2.01
+  ],
+  "struct": 6.5,
+  "roof": 0.0,
+  "tris": 2816,
+  "culture": "any",
+  "kind": "village",
+  "secs": 0.5
+ },
+ "WaterwheelFarm": {
+  "size": [
+   13.0,
+   10.5
+  ],
+  "min": [
+   -6.85,
+   -1.2,
+   -5.35
+  ],
+  "max": [
+   6.85,
+   10.29,
+   5.73
+  ],
+  "struct": 9.35,
+  "roof": 0.0,
+  "tris": 6957,
+  "culture": "sultanate",
+  "kind": "building",
+  "chunks": 20,
+  "frac_tris": 11623,
+  "crane": {
+   "pivot": [
+    4.3,
+    2.5,
+    3.05
+   ],
+   "axis": [
+    -0.5785435180872481,
+    0.0,
+    0.8156515173033334
+   ]
+  },
+  "secs": 6.7
+ }
+}

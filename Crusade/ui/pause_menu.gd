@@ -95,6 +95,7 @@ func _build() -> void:
 	v.add_child(_orn())
 	var items := [
 		["Resume", close],
+		["Unit Roster", _open_roster],
 		["Settings", _open_settings],
 		["Restart Battle", _ask.bind("Restart the battle?", "All progress in this battle will be lost.", Flow.restart)],
 		["Quit to Main Menu", _ask.bind("Abandon the battle?", "Return to the main menu. This battle will be lost.", Flow.to_menu)],
@@ -145,6 +146,20 @@ func _open_settings() -> void:
 	add_child(c)
 	_settings.closed.connect(func() -> void:
 		c.queue_free()
+		_settings = null
+		_main.visible = true)
+
+
+## Unit Roster (ui/roster.gd) over the pause menu; the battle stays paused underneath.
+func _open_roster() -> void:
+	if _settings:
+		return
+	_main.visible = false
+	var r: Control = load("res://ui/roster.gd").new()
+	r.pause_game = false
+	_settings = r
+	add_child(r)
+	r.closed.connect(func() -> void:
 		_settings = null
 		_main.visible = true)
 

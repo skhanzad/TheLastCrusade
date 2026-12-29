@@ -1044,6 +1044,21 @@ func burn_area(center: Vector3, radius: float) -> void:
 			_hide(i)
 
 
+## Wildfire burn mask (fx/wildfire.gd owns and updates the texture): R ash, G flames per 4 m
+## cell from `origin` (world xz) over `extent` metres. Every ground-cover layer (grass,
+## forbs, reeds; pebbles only darken) wilts, blackens and vanishes under it (grass.gdshader).
+func set_fire_mask(tex: Texture2D, origin: Vector2, extent: float) -> void:
+	for c in covers:
+		var mmi := c[0] as MultiMeshInstance3D
+		if mmi == null or mmi.multimesh == null or mmi.multimesh.mesh == null:
+			continue
+		var m := mmi.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+		if m:
+			m.set_shader_parameter("fire_mask", tex)
+			m.set_shader_parameter("fire_origin", origin)
+			m.set_shader_parameter("fire_extent", extent)
+
+
 func _xf_current(i: int) -> Transform3D:
 	var s: float = it_scale[i]
 	var basis := Basis(Vector3.UP, it_rot[i]).scaled(Vector3(s, s, s))

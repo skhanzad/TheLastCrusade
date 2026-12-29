@@ -4,39 +4,52 @@ extends PanelContainer
 const Style = preload("res://ui/style.gd")
 
 const COMMAND := [
-	["Pan the camera", "W A S D / arrows / screen edge"],
+	["Pan the camera", "WASD · arrows · edge"],
+	["Faster pan", "hold Shift"],
 	["Rotate", "Q / E"],
-	["Zoom (towards the cursor)", "Mouse wheel"],
 	["Orbit and tilt", "Middle-drag"],
-	["Faster pan", "Hold Shift"],
-	["Select / box select", "Left click / left-drag"],
-	["Add to selection", "Shift + click"],
-	["All of this type on screen", "Double-click"],
-	["Whole army", "Ctrl + A"],
-	["Control groups", "Ctrl + 0-9 set · 0-9 recall · twice: go to"],
-	["Move / attack / gather / build", "Right click"],
-	["Run there", "Double right-click"],
-	["Draw a battle line", "Right-drag"],
-	["Queue the order", "Shift + right click"],
-	["Fly to your keep", "Home"],
+	["Zoom (towards the cursor)", "Mouse wheel"],
 	["Follow the selection", "T"],
+	["Cinematic orbit", "O"],
+	["Fly to your keep / army", "Home"],
+	["Select / box select", "Click / left-drag"],
+	["Add · remove", "Shift / Ctrl + click"],
+	["All of this type on screen", "Alt + click"],
+	["Fight as this man", "Double-click a soldier"],
+	["Whole army", "Ctrl + A"],
+	["Control groups", "Ctrl+1-9 · 1-9 (twice: go)"],
+	["Follow a regiment", "Double-click its card"],
 ]
 const ORDERS := [
-	["Run / walk", "R"],
-	["Halt", "H"],
-	["Fire at will", "F"],
-	["Guard (hold ground)", "G"],
-	["Loose formation", "L"],
-	["Disband", "Delete (twice)"],
+	["Move / attack / gather / build", "Right-click"],
+	["Run there", "Double right-click"],
+	["Battle line (width + facing)", "Right-drag"],
+	["Line layout while dragging", "Wheel: order · wings · screen · two lines"],
+	["Direction of attack", "Alt + right-drag on an enemy"],
+	["March along a path", "Ctrl + right-drag"],
+	["Attack-move", "Ctrl + right-click"],
+	["Queue (numbered pennants)", "Shift + any order"],
+	["Command wheel", "hold Tab · release"],
+	["Line · column · wedge", "Z · X · V"],
+	["Loose order", "L"],
+	["Fire arrows (volleys left)", "Ctrl + F"],
+	["Hold fire / fire at will", "F"],
+	["Stance · guard", "K · G"],
+	["Run / walk · halt", "R · H"],
+]
+const REALM := [
 	["Take the field (embody)", "B"],
+	["Return to command", "B / Esc (embodied)"],
+	["Disband", "Delete (twice)"],
 	["Next idle worker", ". (period)"],
 	["Rotate a building", "Wheel / , ."],
 	["Keep placing", "Shift + click"],
 	["Pause", "Space / P"],
 	["Game speed", "- / ="],
-	["Floating banners", "F2"],
+	["Unit roster", "F2"],
+	["Floating banners", "F3"],
+	["Field manual", "F1"],
 	["Menu", "Esc"],
-	["Embodied: return to command", "B / Esc"],
 ]
 
 
@@ -64,12 +77,13 @@ func _ready() -> void:
 	v.add_child(head)
 	v.add_child(Style.divider())
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 40)
+	cols.add_theme_constant_override("separation", 30)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cols.add_child(_column("The General's Eye", COMMAND))
-	cols.add_child(_column("Orders & Realm", ORDERS))
+	cols.add_child(_column("Orders", ORDERS))
+	cols.add_child(_column("Field & Realm", REALM))
 	v.add_child(cols)
-	var foot := Style.label("Right-click an enemy banner to attack it · click a message to fly to it · click the minimap to look, right-click it to march.", 16, Style.TEXT_DIM, &"italic")
+	var foot := Style.label("Alt-drag an arrow into the enemy from the side you want to strike (or pull it out of him towards that side): your regiments swing wide around him and charge his flank or rear. Right-click an enemy banner to attack it · click a message to fly to it · right-click the minimap to march.", 16, Style.TEXT_DIM, &"italic")
 	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	foot.custom_minimum_size.x = 1000
 	v.add_child(foot)
@@ -85,8 +99,10 @@ func _column(title: String, rows: Array) -> Control:
 	g.add_theme_constant_override("h_separation", 18)
 	g.add_theme_constant_override("v_separation", 3)
 	for r in rows:
-		g.add_child(Style.label(r[0], 18, Style.TEXT, &"body"))
-		var k := Style.label(r[1], 17, Style.GOLD_BRIGHT, &"body_bold")
+		g.add_child(Style.label(r[0], 16, Style.TEXT, &"body"))
+		var k := Style.label(r[1], 15, Style.GOLD_BRIGHT, &"body_bold")
+		k.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		k.custom_minimum_size.x = 165
 		g.add_child(k)
 	v.add_child(g)
 	return v

@@ -323,7 +323,8 @@ def bow_shot_keys(ctx, riding=False, base_override=None):
     shL = D @ (ctx.sh['L'] - ctx.sh['R'])  # world vector between shoulders (rest-scale)
     L_ext = d * 0.86
     anchor = shL / ctx.k + d * (0.86 - 0.66) + V(0, 0.07, 0) + D @ V(0.03, 0, 0)  # full-draw hand near the jaw
-    nock = shL / ctx.k + d * 0.50 + V(0, 0.03, 0)   # nocking with the bow arm still half-extended
+    # nocking with the bow arm still half-extended: the string stands one brace height behind the bow hand
+    nock = shL / ctx.k + d * (0.62 - min(ctx.r.prop['L'].get('brace', 0.15), 0.2) / ctx.k) + V(0, 0.03, 0)
     rel = anchor - d * 0.10 + D @ V(-0.08, 0.04, 0)
     bowaim = nrm(V(0.08, 1, -0.2))
     Lw = dict(wHL=L_ext, waL=bowaim, weL=d, pL=V(0.5, -0.6, -0.3))
@@ -361,13 +362,22 @@ def throw_keys(ctx):
                 K(0.8, hR=ctx.rel('R', 0, 0.05, 0.30)), K(1.3, **rest)]
         return keys, 1.3, 0.62 / 1.3
     aim_back = (0.05, 0.5, 0.85) if FAMILY[ctx.cls] in ('thrust', 'heavy') else (0.0, 0.8, -0.6)
+
+    def lhand(x, y, z):
+        # free off hand; one holding spare javelins turns them with the forearm (held still they bent the wrist 114 deg)
+        h = H('L', x, y, z)
+        out = {'hL': h}
+        if ctx.r.prop['L']['kind'] == 'shaft':
+            from skel import align
+            out.update(W('L', align(nrm(ctx.hand0['L'] - ctx.sh['L']), nrm(h - ctx.sh['L'])) @ ctx.aim0['L']))
+        return out
     keys = [
         K(0.0),
         K(0.40, pelvis=V(0, -20, 0), spine=V(-2, -10, 0), chest=V(-6, -8, 0), hips=V(0, -0.03, -0.03), look=V(0.7),
           hR=H('R', -0.10, 0.22, -0.30), pR=V(-1, 0.3, -0.3), fL=V(0, 0.05, 0.08), **W('R', aim_back),
-          **({'hL': H('L', -0.10, 0.10, 0.35), 'pL': V(1, 0, 0)} if free_L(ctx) else {})),
+          **({**lhand(-0.10, 0.10, 0.35), 'pL': V(1, 0, 0)} if free_L(ctx) else {})),
         K(0.56, pelvis=V(6, 14, 0), spine=V(6, 10, 0), chest=V(10, 8, 0), hips=V(0, -0.07, 0.06), fL=V(0, 0, 0.2),
-          hR=H('R', 0.10, 0.26, 0.40), **({'hL': H('L', 0.05, -0.30, 0.1)} if free_L(ctx) else {})),
+          hR=H('R', 0.10, 0.26, 0.40), **(lhand(0.05, -0.30, 0.1) if free_L(ctx) else {})),
         K(0.75, hR=H('R', 0.30, -0.25, 0.40), chest=V(14, 14, 0)),
         K(1.2, **rest),
     ]
@@ -506,7 +516,8 @@ def ride_upper(ctx):
         return dict(hR=ctx.rel('R', 0.0, -0.02, 0.10), pR=V(-1, -0.3, -0.3))
     out = {}
     if ctx.cls == 'sword_shield':
-        out.update(hL=reinsL + V(0, 0.04, -0.02), pL=V(1, -0.3, -0.2), **W('L', (0.05, 1, 0.1), (0.15, 0, 1)))
+        # shield on the rein arm: tilted forward along the forearm, face out to the left (upright it bent the wrist 75 deg)
+        out.update(hL=reinsL + V(0, 0.04, -0.02), pL=V(1, -0.3, -0.2), **W('L', (0.0, 0.6, 0.8), (1, 0, 0)))
         out.update(hR=H('R', -0.02, -0.34, 0.24), pR=V(-1, -0.3, -0.4), **W('R', (0.05, 0.85, 0.5)))
     elif fam == 'sword':
         out.update(hR=reinsR if ctx.cls == 'lord' else H('R', -0.02, -0.34, 0.24), pR=V(-1, -0.3, -0.4))
@@ -562,8 +573,9 @@ def ride_attack_fn(ctx):
     elif ctx.two or fam == 'heavy':
         if ctx.two:
             k1 = dict(pelvis=V(-8, -8, 0), chest=V(-6, -8, 0), hR=ctx.rel('R', -0.05, 0.45, -0.10), pR=V(-1, 0.6, 0))
-            k2 = dict(pelvis=V(-2, -4, 10), chest=V(12, -6, 10), hR=ctx.rel('R', -0.25, -0.15, 0.30))
-            k3 = dict(hR=ctx.rel('R', -0.28, -0.25, 0.25))
+            # both hands on one hilt: a shorter, more upright cut than one-handed (the back hand must stay on)
+            k2 = dict(pelvis=V(-2, -4, 6), chest=V(10, -6, 6), hR=ctx.rel('R', -0.12, -0.05, 0.18))
+            k3 = dict(hR=ctx.rel('R', -0.14, -0.12, 0.15))
         else:
             k1 = dict(pelvis=V(-8, -8, 0), chest=V(-6, -8, 0), hR=H('R', 0.10, 0.36, -0.04), pR=V(-1, 0.4, 0.2), **g,
                       **W('R', (0.1, 0.6, -0.8), (0, 0.8, 0.6)))
@@ -579,6 +591,10 @@ def ride_attack_fn(ctx):
         k3 = dict(hR=H('R', -0.18, -0.50, 0.24), **W('R', (-0.3, -0.9, 0.1), (0, -0.1, -1)))
         imp = 0.45
     keys = [K(0.0, **restk), K(0.30, **k1), K(imp, **k2), K(0.62, **k3), K(1.0, **restk)]
+    if fam not in ('thrust', 'bow') and not ctx.two and fam != 'heavy':
+        # one-handed windup: raise the sword out to the side, not past the shoulder (the straight path was out of reach)
+        keys.insert(1, K(0.15, hR=H('R', -0.20, 0.02, 0.26)))
+        keys.insert(3, K(0.38, hR=H('R', -0.24, 0.08, 0.36)))     # the cut arcs out in front of the shoulder
     tr = Keys(keys, 1.0, False, ctx.base)
 
     def fn(c, t):
@@ -629,6 +645,7 @@ def build(ctx):
     lib['Walk'] = mclips.walk_clip(ctx)[0]
     lib['Run'] = mclips.run_clip(ctx)[0]
     lib['Idle'] = mclips.idle_clip(ctx)
+    lib['Idle2'] = mclips.idle2_clip(ctx)
     (a1, t1, i1), (a2, t2, i2) = ATTACKS[fam](ctx)
     lib['Attack1'] = Clip('Attack1', int(round(t1 * FPS)), False, keyed(ctx, a1, t1, False), dict(impact=i1 / t1))
     lib['Attack2'] = Clip('Attack2', int(round(t2 * FPS)), False, keyed(ctx, a2, t2, False), dict(impact=i2 / t2))
@@ -661,4 +678,7 @@ def build(ctx):
             lib[c.name] = c
     except ImportError:
         pass
+    if ctx.r.prop['R'].get('crossbow'):
+        import crossbow
+        lib.update(crossbow.clips(ctx))     # the reload cycle + its own Shoot
     return lib

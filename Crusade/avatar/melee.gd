@@ -265,7 +265,14 @@ func _strike(av: Node, w: Dictionary, c: Soldier, ang_deg: float, nth: int) -> v
 	if nth == 0 and _ai_blocks(c, s, rel):
 		blocked_by_enemy += 1
 		Game.blocked.emit(c, s, contact)
-		c.play(&"Block", 1.0, true)
+		# the parry that meets this blow (a forehand from our right arrives on his left)
+		var pc: StringName = &"Block"
+		if Game.crowd and Game.crowd.has_method(&"parry_clip"):
+			pc = Game.crowd.call(&"parry_clip", c.model, [&"Attack3", &"Attack2", &"Attack1", &"Thrust"][dir])
+		c.play(pc, 1.3, true)
+		c.anim_t0 -= 0.12   # already rising: the guard meets the blade now
+		if &"lock_until" in c:
+			c.set(&"lock_until", maxf(float(c.get(&"lock_until")), Game.time + 0.4))
 		var crush: float = w.get("crush", 0.0)
 		if crush > 0.0 and power >= 0.85:
 			Game.sim.damage(c, dmg * crush, s, blow_dir, kind)
@@ -364,6 +371,8 @@ func drive_rig(av: Node, rig: Node, dt: float) -> void:
 			clip = atk
 			ct = L * lerpf(imp, 0.95, clampf(t / float(w.recover), 0.0, 1.0))
 			cw = 1.0 - clampf((t / float(w.recover) - 0.7) / 0.3, 0.0, 1.0)
+			if not mounted and not av.couched and av.combat_stance() and rig.has(&"Guard"):
+				cw = 1.0    # the strike ends on the guard pose: hand straight over to Guard (no arm dip)
 		BLOCK:
 			clip = &"Block"
 			ct = minf(t * 1.6, rig.length(&"Block") * 0.95)

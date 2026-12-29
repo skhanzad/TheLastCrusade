@@ -1,12 +1,30 @@
 extends Node3D
-## Villages (procedural flat-roofed Levantine houses, courtyards, props, fields, hearth
-## smoke), civilians wandering between houses/fields/well, grazing herds (food nodes),
-## bird flocks and vultures circling over places where many have died.
+## Villages (Levantine stone and mud-brick houses, Frankish casale houses and chapels from
+## assets/buildings/village, props, fields, hearth smoke), civilians wandering between
+## houses/fields/well, grazing herds (food nodes), bird flocks and vultures circling over
+## places where many have died.
 
 const Gen = preload("res://world/gen/terrain_gen.gd")
 const PM = preload("res://world/veg/plant_meshes.gd")
 const BIRD_SHADER = preload("res://world/shaders/bird.gdshader")
 const MAX_CIVILIANS := 60
+const VILLAGE_DIR := "res://assets/buildings/village/"
+## Village house models (Buildings/Workflows/citadel/village.py; door on local +Z): footprint
+## x/z incl. yards (m), collision height, hearth (smoke), and weights for levant / oasis /
+## fishing / Frankish villages. One MultiMesh per model per village (one draw call each).
+const HOUSE_MODELS := {
+	&"VillageHouseA": {"fp": Vector2(6.9, 5.9), "h": 3.3, "hearth": true, "w": [3.0, 0.5, 3.0, 2.0]},
+	&"VillageHouseB": {"fp": Vector2(7.6, 6.7), "h": 3.1, "hearth": true, "w": [2.0, 4.0, 1.0, 1.0]},
+	&"VillageHouseC": {"fp": Vector2(9.1, 8.4), "h": 3.7, "hearth": true, "w": [2.0, 2.0, 1.5, 1.5]},
+	&"VillageQubba": {"fp": Vector2(7.4, 7.6), "h": 4.6, "hearth": true, "w": [1.0, 2.5, 0.5, 0.0]},
+	&"VillageTwoStorey": {"fp": Vector2(9.5, 6.7), "h": 6.5, "hearth": true, "w": [1.5, 0.5, 2.0, 1.0]},
+	&"VillageHut": {"fp": Vector2(5.9, 4.9), "h": 2.9, "hearth": true, "w": [2.0, 3.0, 3.0, 1.0]},
+	&"VillagePen": {"fp": Vector2(8.2, 6.2), "h": 1.4, "hearth": false, "w": [0.8, 1.0, 0.5, 0.8]},
+	&"VillageOlivePress": {"fp": Vector2(9.6, 7.7), "h": 3.7, "hearth": false, "w": [0.0, 0.0, 0.0, 0.0]},
+	&"FrankHouse": {"fp": Vector2(9.1, 6.1), "h": 5.2, "hearth": true, "w": [0.0, 0.0, 0.0, 3.0]},
+	&"FrankHall": {"fp": Vector2(8.5, 7.9), "h": 8.2, "hearth": true, "w": [0.0, 0.0, 0.0, 1.5]},
+	&"VillageChapel": {"fp": Vector2(12.6, 7.6), "h": 8.0, "hearth": false, "w": [0.0, 0.0, 0.0, 0.0]},
+}
 
 var world
 var gen: Gen
@@ -32,6 +50,11 @@ func plan(p_world) -> void:
 	rng.seed = gen.seed * 104729 + 3
 	for vi in gen.villages.size():
 		_plan_village(vi, gen.villages[vi])
+		if Game.flag("wnear"):
+			var v: Dictionary = gen.villages[vi]
+			var ms := houses.filter(func(h): return h.village == vi and h.has("model")).map(func(h): return String(h.model).trim_prefix("Village"))
+			print("WORLD village %d at %s kind %s%s r %.0f yaw %.2f houses %d %s" % [vi, Vector3(v.pos.x, gen.height_at(v.pos.x, v.pos.y), v.pos.y),
+				v.kind, " (frankish)" if village_spots[vi].get("frank", false) else "", v.r, v.yaw, ms.size(), ms])
 
 
 # =============================================================================
@@ -44,28 +67,65 @@ func _plan_village(vi: int, v: Dictionary) -> void:
 	var spot := {"center": Vector3(c.x, gen.height_at(c.x, c.y), c.y), "points": [], "kind": v.kind}
 	var ax := Vector2(cos(yaw), sin(yaw))
 	var ay := Vector2(-ax.y, ax.x)
-	var want := rng.randi_range(9, 15)
+	# the same rural population lives under both banners; some hill villages are Frankish casalia
+	# (Frankish settlers' houses and a chapel among the local ones)
+	var frank: bool = v.kind == &"levant" and rng.randf() < 0.4
+	var col := 3 if frank else (1 if v.kind == &"oasis" else (2 if v.kind == &"fishing" else 0))
+	spot["frank"] = frank
+	var special: Array = []
+	if frank:
+		special.append(&"VillageChapel")
+	if v.kind != &"oasis" and gen.bid != 1 and rng.randf() < 0.7:
+		special.append(&"VillageOlivePress")
+	var want := rng.randi_range(14, 20) + special.size()
 	var placed := 0
-	for t in 200:
+	var pens := 0
+	var sp_tries := 0
+	for t in 320:
 		if placed >= want:
 			break
-		# houses cluster along two crossing lanes with a small square in the middle
-		var lane := rng.randi() % 2
-		var along := rng.randf_range(-r * 0.95, r * 0.95)
-		var side := (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(6.5, 11.0)
-		var p := c + (ax if lane == 0 else ay) * along + (ay if lane == 0 else ax) * side
-		if p.distance_to(c) < 11.0:
+		if not special.is_empty():
+			sp_tries += 1
+			if sp_tries > 50:
+				special.pop_front()     # no room near the square for it: give up, carry on with houses
+				sp_tries = 0
+				continue
+		var m: StringName = special[0] if not special.is_empty() else _pick_house(col)
+		if m == &"VillagePen" and pens >= 2:
 			continue
-		var sz := Vector3(rng.randf_range(5.0, 8.5), rng.randf_range(3.0, 4.4), rng.randf_range(4.5, 7.5))
-		var hy := yaw + (0.0 if lane == 0 else PI * 0.5) + rng.randf_range(-0.06, 0.06)
+		var fp: Vector2 = HOUSE_MODELS[m].fp
+		# houses line two crossing lanes with a small square in the middle, doors to the lane
+		var lane := rng.randi() % 2
+		var dl: Vector2 = ax if lane == 0 else ay
+		var perp: Vector2 = ay if lane == 0 else ax
+		var lim := r * (0.55 if not special.is_empty() else 0.95)
+		var along := rng.randf_range(-lim, lim)
+		var sgn := 1.0 if rng.randf() < 0.5 else -1.0
+		var side := sgn * (fp.y * 0.5 + rng.randf_range(2.2, 4.4))
+		var p := c + dl * along + perp * side
+		# keep the square and the crossing lane clear
+		if absf(along) < fp.length() * 0.5 + 3.0 or p.distance_to(c) < 10.0 + fp.length() * 0.5:
+			continue
+		var f := -perp * sgn
+		var hy := atan2(f.x, f.y) + rng.randf_range(-0.07, 0.07)
+		var sz := Vector3(fp.x, float(HOUSE_MODELS[m].h), fp.y)
 		if not _house_fits(p, sz, hy):
 			continue
 		var base: float = _level_under(p, sz, hy)
-		houses.append({"pos": Vector3(p.x, base, p.y), "size": sz, "yaw": hy, "village": vi,
-			"upper": rng.randf() < 0.3, "court": rng.randf() < 0.45, "tone": rng.randf()})
-		spot.points.append(Vector3(p.x, base, p.y) + Vector3((c - p).normalized().x, 0, (c - p).normalized().y) * (sz.z * 0.5 + 2.0))
+		houses.append({"pos": Vector3(p.x, base, p.y), "size": sz, "yaw": hy, "village": vi, "model": m,
+			"tone": rng.randf()})
+		spot.points.append(Vector3(p.x, base, p.y) + Vector3(f.x, 0, f.y) * (fp.y * 0.5 + 1.5))
+		if not special.is_empty():
+			special.pop_front()
+			sp_tries = 0
+		if m == &"VillagePen":
+			pens += 1
 		placed += 1
 	spot.points.append(spot.center + Vector3(3, 0, 0))
+	_paint_lanes(c, ax, ay, r)
+	for h in houses:
+		if h.village == vi and h.has("model"):
+			_paint_wear(Vector2(h.pos.x, h.pos.z), Vector2(h.size.x, h.size.z) * 0.5 + Vector2(1.6, 1.6), float(h.yaw), 0.62)
 	_plan_mill(vi, c, r)
 	# fields around the village
 	var nf := rng.randi_range(4, 7) if gen.bid != 1 else rng.randi_range(2, 4)
@@ -84,6 +144,59 @@ func _plan_village(vi: int, v: Dictionary) -> void:
 		spot.points.append(Vector3(fc.x, gen.height_at(fc.x, fc.y), fc.y))
 		nf -= 1
 	village_spots.append(spot)
+
+
+## Worn ground round a house and in its yard (road channel, soft edges): no grass through yard floors.
+func _paint_wear(p: Vector2, half: Vector2, yaw: float, strength: float) -> void:
+	var cell: float = Gen.CTL
+	var reach := half.length() + 2.0
+	var cs := cos(yaw)
+	var sn := sin(yaw)
+	for b in range(maxi(0, int((p.y - reach + gen.half) / cell)), mini(gen.m - 1, int((p.y + reach + gen.half) / cell) + 1) + 1):
+		for a in range(maxi(0, int((p.x - reach + gen.half) / cell)), mini(gen.m - 1, int((p.x + reach + gen.half) / cell) + 1) + 1):
+			var x := -gen.half + a * cell - p.x
+			var z := -gen.half + b * cell - p.y
+			var lx := x * cs - z * sn
+			var lz := x * sn + z * cs
+			var t := clampf(minf(half.x - absf(lx), half.y - absf(lz)) / 1.6, 0.0, 1.0) * strength
+			var k := b * gen.m + a
+			if t <= 0.02 or gen.wmask[k] != 0:
+				continue
+			var nv := int(t * 255.0)
+			if nv > gen.ctl_a[k * 4]:
+				gen.ctl_a[k * 4] = nv
+
+
+## Trampled earth on the two lanes and the square (road channel of the control map): grass and
+## trees keep off them and the ground between the houses reads worn by feet, hooves and carts.
+func _paint_lanes(c: Vector2, ax: Vector2, ay: Vector2, r: float) -> void:
+	var cell: float = Gen.CTL
+	var reach := r * 1.05 + 6.0
+	var a0 := maxi(0, int((c.x - reach + gen.half) / cell))
+	var a1 := mini(gen.m - 1, int((c.x + reach + gen.half) / cell) + 1)
+	var b0 := maxi(0, int((c.y - reach + gen.half) / cell))
+	var b1 := mini(gen.m - 1, int((c.y + reach + gen.half) / cell) + 1)
+	var lr := r * 1.05
+	for b in range(b0, b1 + 1):
+		for a in range(a0, a1 + 1):
+			var q := Vector2(-gen.half + a * cell, -gen.half + b * cell) - c
+			var u := absf(q.dot(ax))
+			var w := absf(q.dot(ay))
+			var d0 := w if u < lr else Vector2(u - lr, w).length()
+			var d1 := u if w < lr else Vector2(w - lr, u).length()
+			var d := minf(minf(d0, d1), maxf(q.length() - 7.5, 0.0))
+			# lanes ~3.5 m wide with worn, uneven edges; the far ends fade into the fields
+			var wob := sin(q.x * 0.37 + q.y * 0.21) * 0.5 + sin(q.x * 0.11 - q.y * 0.43) * 0.4
+			var t := clampf((2.4 + wob - d) / 1.8, 0.0, 1.0) * clampf((lr + 4.0 - q.length()) / 10.0, 0.0, 1.0) * 0.78
+			if t <= 0.02:
+				continue
+			var k := b * gen.m + a
+			if gen.wmask[k] != 0:
+				continue
+			var nv := int(t * 255.0)
+			if nv > gen.ctl_a[k * 4]:
+				gen.ctl_a[k * 4] = nv
+				gen.ctl_a[k * 4 + 1] = int(gen.ctl_a[k * 4 + 1] * (1.0 - t))
 
 
 func _plan_mill(vi: int, c: Vector2, r: float) -> void:
@@ -172,14 +285,47 @@ func _gen_scene(name_: String, any_biome := false) -> PackedScene:
 	return load("res://assets/generated/props/" + String(e.file)) if e != null else null
 
 
+func _pick_house(col: int) -> StringName:
+	var total := 0.0
+	for k in HOUSE_MODELS:
+		total += float(HOUSE_MODELS[k].w[col])
+	var x := rng.randf() * total
+	for k in HOUSE_MODELS:
+		x -= float(HOUSE_MODELS[k].w[col])
+		if x <= 0.0 and float(HOUSE_MODELS[k].w[col]) > 0.0:
+			return k
+	return &"VillageHouseA"
+
+
+## Oriented footprints (x/z half sizes + margin) overlap: separating axis test in 2D.
+func _obb_overlap(pa: Vector2, ha: Vector2, ya: float, pb: Vector2, hb: Vector2, yb: float) -> bool:
+	var axes := [Vector2(cos(ya), -sin(ya)), Vector2(sin(ya), cos(ya)), Vector2(cos(yb), -sin(yb)), Vector2(sin(yb), cos(yb))]
+	var d := pb - pa
+	for ax_ in axes:
+		var a: Vector2 = ax_
+		var ra := ha.x * absf(a.dot(axes[0])) + ha.y * absf(a.dot(axes[1]))
+		var rb := hb.x * absf(a.dot(axes[2])) + hb.y * absf(a.dot(axes[3]))
+		if absf(d.dot(a)) > ra + rb:
+			return false
+	return true
+
+
 func _house_fits(p: Vector2, sz: Vector3, yaw: float) -> bool:
 	var b := Basis(Vector3.UP, yaw)
+	var ha := Vector2(sz.x, sz.z) * 0.5 + Vector2(0.9, 0.9)    # alleys of ~1.8 m between neighbours
 	for h in houses:
-		if Vector2(h.pos.x, h.pos.z).distance_to(p) < (Vector2(sz.x, sz.z).length() + Vector2(h.size.x, h.size.z).length()) * 0.5 + 1.5:
+		var q := Vector2(h.pos.x, h.pos.z)
+		var hb := Vector2(h.size.x, h.size.z) * 0.5
+		if q.distance_to(p) > ha.length() + hb.length():
+			continue
+		if _obb_overlap(p, ha, yaw, q, hb, float(h.yaw)):
 			return false
-	for sx in [-0.5, 0.0, 0.5]:
-		for sz2 in [-0.5, 0.0, 0.5]:
-			var q: Vector3 = b * Vector3(sz.x * sx, 0, sz.z * sz2)
+	# no water or road anywhere under the footprint (samples <= 2.2 m apart, the control map is 2 m)
+	var nx := ceili(sz.x / 2.2)
+	var nz := ceili(sz.z / 2.2)
+	for i in nx + 1:
+		for j in nz + 1:
+			var q: Vector3 = b * Vector3(sz.x * (float(i) / nx - 0.5), 0, sz.z * (float(j) / nz - 0.5))
 			var k: int = gen.ctl_index(p.x + q.x, p.y + q.z)
 			if gen.wmask[k] != 0 or gen.ctl_a[k * 4] > 90:
 				return false
@@ -249,62 +395,42 @@ func build() -> void:
 	_build_birds()
 
 
-func _plaster_texture() -> ImageTexture:
-	## Bright lime-plaster mottling around 1.0 so vertex colours keep their value.
-	var nz := FastNoiseLite.new()
-	nz.seed = gen.seed + 7
-	nz.frequency = 0.05
-	nz.fractal_octaves = 5
-	var src := nz.get_seamless_image(256, 256, false, false, 0.2, true)
-	src.convert(Image.FORMAT_L8)
-	var d := src.get_data()
-	var out := PackedByteArray()
-	out.resize(d.size() * 3)
-	for i in d.size():
-		var v := 200 + (int(d[i]) - 128) * 45 / 128
-		out[i * 3] = clampi(v + 6, 0, 255)
-		out[i * 3 + 1] = clampi(v, 0, 255)
-		out[i * 3 + 2] = clampi(v - 8, 0, 255)
-	var img := Image.create_from_data(256, 256, false, Image.FORMAT_RGB8, out)
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
+## Meshes of a village model: [[Mesh, node transform, override material or null], ...] (cached).
+var _house_parts := {}
 
 
-func _box(st: SurfaceTool, xf: Transform3D, lo: Vector3, hi: Vector3, col: Color, top := true, bottom_shade := 0.8) -> void:
-	var c := [Vector3(lo.x, lo.y, lo.z), Vector3(hi.x, lo.y, lo.z), Vector3(hi.x, lo.y, hi.z), Vector3(lo.x, lo.y, hi.z),
-		Vector3(lo.x, hi.y, lo.z), Vector3(hi.x, hi.y, lo.z), Vector3(hi.x, hi.y, hi.z), Vector3(lo.x, hi.y, hi.z)]
-	var faces := [[0, 1, 5, 4, Vector3(0, 0, -1)], [1, 2, 6, 5, Vector3(1, 0, 0)], [2, 3, 7, 6, Vector3(0, 0, 1)], [3, 0, 4, 7, Vector3(-1, 0, 0)]]
-	if top:
-		faces.append([4, 5, 6, 7, Vector3(0, 1, 0)])
-	for f in faces:
-		var nrm: Vector3 = xf.basis * (f[4] as Vector3)
-		var q := [xf * (c[f[0]] as Vector3), xf * (c[f[1]] as Vector3), xf * (c[f[2]] as Vector3), xf * (c[f[3]] as Vector3)]
-		var cols := [col * bottom_shade, col * bottom_shade, col, col] if f[4] != Vector3(0, 1, 0) else [col, col, col, col]
-		for k in [0, 2, 1, 0, 3, 2]:
-			st.set_color(cols[k])
-			st.set_normal(nrm)
-			st.set_uv(Vector2(q[k].x + q[k].z, q[k].y) * 0.25 if f[4] != Vector3(0, 1, 0) else Vector2(q[k].x, q[k].z) * 0.25)
-			st.add_vertex(q[k])
+func _parts_of(m: StringName) -> Array:
+	if _house_parts.has(m):
+		return _house_parts[m]
+	var out: Array = []
+	var path := VILLAGE_DIR + String(m) + ".glb"
+	var ps: PackedScene = load(path) if ResourceLoader.exists(path) else null
+	if ps:
+		var inst: Node = ps.instantiate()
+		for c in inst.find_children("*", "MeshInstance3D", true, false):
+			var mi := c as MeshInstance3D
+			var t := Transform3D.IDENTITY
+			var n: Node = mi
+			while n != inst and n is Node3D:
+				t = (n as Node3D).transform * t
+				n = n.get_parent()
+			out.append([mi.mesh, t, mi.get_surface_override_material(0)])
+		inst.free()
+	_house_parts[m] = out
+	return out
 
 
 func _build_houses() -> void:
 	if houses.is_empty():
 		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var palette := [Color(1.0, 0.94, 0.82), Color(0.96, 0.88, 0.74), Color(0.9, 0.82, 0.7), Color(1.05, 1.0, 0.92), Color(0.86, 0.76, 0.62)]
 	var body := StaticBody3D.new()
 	body.name = "VillageBodies"
 	body.collision_layer = 1 << 6
 	body.collision_mask = 0
 	add_child(body)
-	# content-generated houses for this biome: [scene, native size]
-	var pool: Array = []
-	for nm in ["LevantHouse_A", "LevantHouse_B", "MudBrickHouse"]:
-		var e = _gen_info(nm)
-		if e != null:
-			var sa: Array = e.get("size", [7.0, 5.1, 6.8])
-			pool.append([load("res://assets/generated/props/" + String(e.file)), Vector3(sa[0], sa[1], sa[2])])
+	# houses of one model in one village share a MultiMesh (one draw call, culled and LOD'd per
+	# village); a per-instance colour varies the stone and plaster tone from house to house
+	var groups := {}
 	for h in houses:
 		var p: Vector3 = h.pos
 		var sz: Vector3 = h.size
@@ -316,86 +442,45 @@ func _build_houses() -> void:
 				var an: Node3D = ps.instantiate()
 				an.transform = xf
 				add_child(an)
-			var csa := CollisionShape3D.new()
-			var boxa := BoxShape3D.new()
-			boxa.size = sz
-			csa.shape = boxa
-			csa.transform = Transform3D(Basis(Vector3.UP, h.yaw), p + Vector3(0, sz.y * 0.5, 0))
-			body.add_child(csa)
+		elif h.has("model"):
+			var key := "%d/%s" % [h.village, h.model]
+			if not groups.has(key):
+				groups[key] = {"model": h.model, "village": h.village, "xf": [], "tone": []}
+			groups[key].xf.append(xf)
+			groups[key].tone.append(float(h.tone))
+		else:
 			continue
-		if not pool.is_empty() and rng.randf() < 0.55:
-			# content-generated house, scaled to the planned footprint
-			var pick: Array = pool[rng.randi() % pool.size()]
-			var ns: Vector3 = pick[1]
-			var gh: Node3D = (pick[0] as PackedScene).instantiate()
-			var sc := clampf(minf(sz.x / ns.x, sz.z / ns.z), 0.75, 1.2)
-			gh.transform = Transform3D(Basis(Vector3.UP, h.yaw).scaled(Vector3(sc, sc, sc)), p - Vector3(0, 0.15, 0))
-			add_child(gh)
-			h.size = ns * sc
-			var cs0 := CollisionShape3D.new()
-			var box0 := BoxShape3D.new()
-			box0.size = h.size
-			cs0.shape = box0
-			cs0.transform = Transform3D(Basis(Vector3.UP, h.yaw), p + Vector3(0, h.size.y * 0.5, 0))
-			body.add_child(cs0)
-			continue
-		var col: Color = palette[int(float(h.tone) * palette.size()) % palette.size()]
-		var hx := sz.x * 0.5
-		var hz := sz.z * 0.5
-		# walls (sunk 0.6 m into the ground), roof slab, parapet
-		_box(st, xf, Vector3(-hx, -0.6, -hz), Vector3(hx, sz.y, hz), col, false)
-		_box(st, xf, Vector3(-hx - 0.12, sz.y, -hz - 0.12), Vector3(hx + 0.12, sz.y + 0.18, hz + 0.12), col * 0.92)
-		for e in [[Vector3(-hx - 0.12, 0, -hz - 0.12), Vector3(hx + 0.12, 0, -hz + 0.15)], [Vector3(-hx - 0.12, 0, hz - 0.15), Vector3(hx + 0.12, 0, hz + 0.12)],
-				[Vector3(-hx - 0.12, 0, -hz), Vector3(-hx + 0.15, 0, hz)], [Vector3(hx - 0.15, 0, -hz), Vector3(hx + 0.12, 0, hz)]]:
-			var a: Vector3 = e[0]
-			var b: Vector3 = e[1]
-			_box(st, xf, Vector3(a.x, sz.y + 0.18, a.z), Vector3(b.x, sz.y + 0.6, b.z), col * 0.95)
-		# door + small windows (dark insets) on the front (-z) face
-		var dark := Color(0.12, 0.1, 0.08)
-		_box(st, xf, Vector3(-0.55, 0.0, -hz - 0.03), Vector3(0.55, 2.0, -hz + 0.02), dark)
-		for wx in [-hx * 0.6, hx * 0.6]:
-			_box(st, xf, Vector3(wx - 0.3, 1.6, -hz - 0.03), Vector3(wx + 0.3, 2.1, -hz + 0.02), dark)
-		_box(st, xf, Vector3(-0.3, 1.7, hz - 0.02), Vector3(0.3, 2.2, hz + 0.03), dark)
-		# wooden roof beams sticking out
-		for bx in [-hx * 0.5, 0.0, hx * 0.5]:
-			_box(st, xf, Vector3(bx - 0.08, sz.y - 0.35, -hz - 0.35), Vector3(bx + 0.08, sz.y - 0.2, -hz), Color(0.3, 0.22, 0.15))
-		if h.upper:
-			var ux := hx * 0.55
-			var uz := hz * 0.6
-			var ox := hx * 0.3
-			_box(st, xf, Vector3(-ux + ox, sz.y, -uz), Vector3(ux + ox, sz.y + 2.6, uz), col * 1.02)
-			_box(st, xf, Vector3(-ux + ox - 0.1, sz.y + 2.6, -uz - 0.1), Vector3(ux + ox + 0.1, sz.y + 2.8, uz + 0.1), col * 0.92)
-			_box(st, xf, Vector3(ox - 0.3, sz.y + 0.9, -uz - 0.03), Vector3(ox + 0.3, sz.y + 1.6, -uz + 0.02), dark)
-		if h.court:
-			# low courtyard wall in front of the house
-			var cz := hz + 5.0
-			var wc := col * 0.9
-			_box(st, xf, Vector3(-hx, -0.5, hz), Vector3(-hx + 0.4, 1.6, cz), wc)
-			_box(st, xf, Vector3(hx - 0.4, -0.5, hz), Vector3(hx, 1.6, cz), wc)
-			_box(st, xf, Vector3(-hx, -0.5, cz - 0.4), Vector3(-0.9, 1.6, cz), wc)
-			_box(st, xf, Vector3(0.9, -0.5, cz - 0.4), Vector3(hx, 1.6, cz), wc)
-		# collision
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(sz.x, sz.y + 0.6, sz.z)
 		cs.shape = box
-		cs.transform = Transform3D(Basis(Vector3.UP, h.yaw), p + Vector3(0, sz.y * 0.5, 0))
+		cs.transform = Transform3D(Basis(Vector3.UP, h.yaw), p + Vector3(0, sz.y * 0.5 - 0.3, 0))
 		body.add_child(cs)
-	st.index()
-	var mesh := st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = _plaster_texture()
-	mat.roughness = 0.92
-	mat.uv1_scale = Vector3(1, 1, 1)
-	var mi := MeshInstance3D.new()
-	mi.name = "Villages"
-	mi.mesh = mesh
-	mi.material_override = mat
-	add_child(mi)
+	for key in groups:
+		var g: Dictionary = groups[key]
+		var xfs: Array = g.xf
+		for part in _parts_of(g.model):
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = part[0]
+			mm.instance_count = xfs.size()
+			for i in xfs.size():
+				var t: float = g.tone[i]
+				mm.set_instance_transform(i, (xfs[i] as Transform3D) * (part[1] as Transform3D))
+				# sun-bleached to ochre-dusted: +-6 % value, a little warmer or cooler
+				mm.set_instance_color(i, Color(0.95 + 0.11 * t, 0.95 + 0.07 * t, 0.97 + 0.02 * t, 1.0) * (0.96 + 0.08 * fmod(t * 7.31, 1.0)))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Village%d_%s" % [g.village, g.model]
+			mmi.multimesh = mm
+			if part[2] != null:
+				mmi.material_override = part[2]
+			mmi.visibility_range_end = 1400.0
+			mmi.visibility_range_end_margin = 100.0
+			add_child(mmi)
 	# hearth smoke from some houses
 	for h in houses:
-		if not h.has("asset") and h.size.y > 2.9 and rng.randf() < 0.3:
+		if h.has("model") and HOUSE_MODELS[h.model].hearth and rng.randf() < 0.3:
 			_smoke(h.pos + Vector3(0, h.size.y + 0.8, 0))
 
 

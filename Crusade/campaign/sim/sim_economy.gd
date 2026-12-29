@@ -183,15 +183,48 @@ func income_of(l: Lord) -> Dictionary:
 
 # ------------------------------------------------------------------ the daily economy
 func daily() -> void:
-	var st: CampaignState = sim.state
-	var paid := {}
-	for s in st.settlements:
+	## The whole day step in one go.
+	for c: Callable in daily_steps():
+		while not c.call():
+			pass
+
+
+## The day step as slices of about a millisecond (each returns true when finished; call it
+## again until then). campaign_sim spreads them over frames so the day boundary costs no
+## frame spike. Same order and results as one pass: settlements, lords and realms, parties.
+const DAY_CHUNK := 12
+var _paid := {}
+var _day_list: Array = []
+var _day_at := 0
+
+
+func daily_steps() -> Array[Callable]:
+	return [_day_begin, _day_settlements, _day_lords, _day_parties]
+
+
+func _day_begin() -> bool:
+	_paid = {}
+	_day_list = sim.state.settlements.duplicate()
+	_day_at = 0
+	return true
+
+
+func _day_settlements() -> bool:
+	var end := mini(_day_at + DAY_CHUNK, _day_list.size())
+	for i in range(_day_at, end):
+		var s: Settlement = _day_list[i]
 		if s.is_fief():
-			_fief_day(s, paid)
+			_fief_day(s, _paid)
 		else:
 			_village_day(s)
+	_day_at = end
+	return _day_at >= _day_list.size()
+
+
+func _day_lords() -> bool:
+	var st: CampaignState = sim.state
 	for l in st.lords:
-		_lord_day(l, float(paid.get(l.id, 0.0)))
+		_lord_day(l, float(_paid.get(l.id, 0.0)))
 	# revenues from beyond the map (Egypt and the Jazira for the Sultan; tolls, pilgrims, the
 	# Italian trade for the Franks) reach the realm's treasury while it still holds land
 	for f in st.factions:
@@ -200,9 +233,22 @@ func daily() -> void:
 			# the court, alms, embassies and the upkeep of royal castles beyond the map
 			if f.treasury > 25000.0:
 				f.treasury -= (f.treasury - 25000.0) * 0.02
-	for p in st.parties.duplicate():
-		if p.kind == &"lord":
+	_day_list = st.parties.filter(func(p: Party) -> bool: return p.kind == &"lord")
+	_day_at = 0
+	return true
+
+
+func _day_parties() -> bool:
+	var end := mini(_day_at + DAY_CHUNK * 2, _day_list.size())
+	for i in range(_day_at, end):
+		var p: Party = _day_list[i]
+		if not p.user.get("dead", false):
 			_party_day(p)
+	_day_at = end
+	if _day_at < _day_list.size():
+		return false
+	_day_list = []
+	return true
 
 
 func _village_day(v: Settlement) -> void:

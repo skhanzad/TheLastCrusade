@@ -105,6 +105,42 @@ Required attribution:
 
 Takes used: 07_01 (walk), 09_01 (run), 137_41 (idle), 80_71 (chopping work).
 
+## Trailer (`Workflows/Trailer/`, `Crusade/cinema/`)
+The trailer is filmed in the game itself (`Crusade/Cinema.tscn`, the shot list `cinema/shotlists/trailer.gd`), so its
+pictures and in-game sounds carry the licences of the assets above.
+- **Score:** ACE-Step 1.5 turbo, run locally in ComfyUI (`gen_score.py`; same model files and licences as
+  `Workflows/Audio/LICENSES.md`: Apache-2.0 / MIT, no restriction on outputs). Seeds `1187*7 + 131*k`, cue tags and
+  lyrics structure are in the script, every run is in `score/raw/gen_log.json`. `pick_score.py` ranks the candidates
+  against the film's loudness arc (`score/ranking.json`). AI-generated music must be declared in the Steam AI disclosure.
+- **Encoding tools** (Python venv `Workflows/Trailer/.venv`, Python 3.14.4): imageio-ffmpeg 0.8.2 (BSD-2-Clause wrapper),
+  numpy 2.6.0 (BSD-3-Clause), Pillow 13.0.0 (MIT-CMU). The wrapper ships the ffmpeg binary
+  `ffmpeg-win-x86_64-v9.0.2.exe`, a gyan.dev "essentials" build configured with `--enable-gpl --enable-version3`,
+  so **the binary is GPL-3.0** (it includes libx264 and libx265, both GPL). We only *run* it as a separate tool to encode
+  the video. It is not linked into or shipped with the game, so the GPL places no obligation on the game or on the
+  encoded video. Do not redistribute the venv or the binary with the game.
+- **Codecs in the delivered file:** H.264 (libx264) video and AAC (ffmpeg native encoder) audio. Distributing an H.264
+  trailer for free on the internet falls under the AVC pool's (Via LA, formerly MPEG LA) royalty-free terms for
+  free-to-viewer internet video. Re-check before any paid or broadcast use (engineering note, not legal advice).
+
+## Unit roster, round 4 (`Workflows/Roster/`, `Crusade/assets/units/`, `Crusade/ui/roster.gd`)
+- **New bodies: Crossbowman, Pilgrim, Javelineer.** Each starts as a Z-Image Turbo concept photo (`gen.py refs`, seeds
+  `51870+101*k` and the next one, 2 per unit, graphs in `graphs/`). The mesh comes from local ComfyUI (`gen.py mesh`):
+  Pixal3D with DINOv3 conditioning, MoGe-2 for the field of view, and the TRELLIS.2 shape/texture VAEs (seeds 56/42/42/43).
+  All of these models are listed in the table above. No cloud or paid API nodes were used. `models.py` scales the mesh
+  to height and finishes it (shoes flattened, poles cut from the shoe, Javelineer hat dyed brown). It hand-fits joints,
+  skins with the Sultanate `skin.py`/Rigging `bind.py` and makes the props rigid. `animate.py` bakes the project's own
+  clips, which come from the CMU mocap above and the animation library, then the LODs and head. Outputs are covered by
+  the same licences as the model rows above.
+- **Recoloured variants:** Hospitaller, FrankKnight, FrankKnightB, HospSergeant, Maronite, Turcopole, Rami,
+  GhulamArcher, Kurd, Tawashi, Mutatawwi. `variants.py` shifts the albedo hue and value with masks, which keeps each
+  pixel's luminance. The bases are the project's own Knight, Spearman, Archer, Bowman, Faris and Grower GLBs. Mesh, rig
+  and clips are unchanged, so there is no new licence. Heraldry is plain colour only: Hospitaller black with a white
+  cross, Templar white with a red cross, Frankish azure/gules with crosses or. Ayyubid variants carry plain dyed cloth
+  with no text or script.
+- Unit histories in `Crusade/core/defs.gd` are paraphrased from standard secondary scholarship on the 1187 campaigns
+  (William of Tyre, Jacques de Vitry and Baha al-Din as cited there). They are original prose, not quotations of
+  copyrighted text.
+
 ## Content rules followed
 - No real persons' likenesses, logos, trademarks or legible text in any prompt or image.
 - Both faiths are depicted respectfully: heraldry (red cross on white, gold eight-point star on green) and
@@ -131,3 +167,35 @@ python set_import.py ; bash ../../Crusade/tools/import.sh
 ```
 Z-Image Turbo with a fixed seed, size and prompt is deterministic on the same GPU and driver. The 3D stage is
 seeded too (structure seed `3`, shape/texture seeds 42/43), but CUDA kernels can make small differences between runs.
+
+## Building texture array (`Crusade/assets/buildings/look/albedo.png`, `normal.png`)
+Built by `Buildings/Workflows/citadel/pbr.py` (CPU: delighting, colour grading, height-from-luminance normals, cavity
+AO, roughness). Sources per layer are named in `pbr.PICK`:
+- Z-Image Turbo (local ComfyUI, same model files as above, ComfyUI `SeamlessTiling` nodes, no cloud/API node), made by
+  `Buildings/Workflows/citadel/textures.py`: FrankAshlar, Bossage, FineAshlar, Basalt, Fieldstone (Levantine limestone
+  rubble, replaces the library texture), LimeRender, MudRender, Flagstones, Earth, Lead, RubbleCore, Timber, OldTile,
+  Shingle, Leaf, Clay, Straw. Two candidates each
+  (`Buildings/Textures/src/<Name>_s0/_s1.png`); the prompt, seed and full graph of every candidate are saved next to it
+  as `<Name>_s<k>.json`. Licence: Apache-2.0 model output, commercial use yes.
+- The project's existing library textures in `Buildings/Textures/` (Boards, Thatch, Canvas, Marble, Mosaic, Brick,
+  Cobbles, Slate, Glass), unchanged provenance.
+- Procedural (numpy, no inputs): Iron, Brass, Void, Water.
+All building geometry (`assets/buildings/*.glb`, village houses in `assets/buildings/village/`, wall kit in
+`assets/props/{Kingdom,Sultanate}{Wall,Tower,Gate,Ruin}`) is
+procedural Python (`Buildings/Workflows/citadel/`), no ML model or third-party mesh involved.
+
+## Fire and smoke flipbooks (`Crusade/fx/textures/flipbooks/*.png`)
+Simulated and rendered locally, nothing downloaded: Blender 5.3 (GPL; its output belongs to the user, commercial use
+yes) Mantaflow gas simulations of procedural emitters (boxes, spheres; CLOUDS texture flicker), path-traced with Cycles
+(Principled Volume, black-body emission, a sun from four sides for the smoke light maps). Scripts:
+`Workflows/FX/fire_flipbooks.py` (bake + render, presets fire_big, grass, torch, smoke; fire_puff is an unused
+experiment) and `Workflows/FX/pack_flipbooks.py` (loop crossfade, 8x8 atlases, `flipbooks.json` with the emission
+scale per atlas). Shipped atlases are the full-quality bakes (no `--quick`).
+```
+"C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" -b --factory-startup -P Workflows/FX/fire_flipbooks.py -- <preset> Workflows/FX/out/full
+python Workflows/FX/pack_flipbooks.py Workflows/FX/out/full Workflows/FX/out/pack_full fire_big grass torch smoke
+bash Workflows/FX/install_flipbooks.sh Workflows/FX/out/pack_full
+bash Crusade/tools/import.sh
+```
+Then set `FLIP_HDR` in `Crusade/fx/fx.gd` to the `hdr` values of `flipbooks.json` (fire_big 5.23, grass 5.15, torch 3.08).
+The simulations are deterministic on one machine (fixed seeds); GPU path tracing noise can differ slightly between runs.

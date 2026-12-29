@@ -3,7 +3,8 @@ extends Control
 ## regiment (portrait, role glyph, men alive/initial, health, morale, ammo, fatigue,
 ## state badges: routing / engaged / running / guard / control group). Cards update at
 ## ~10 Hz (health averaged in a staggered pass). Click selects (Shift adds, Ctrl toggles),
-## double-click flies the camera to the regiment, B embodies.
+## double-click follows the regiment with the camera, B embodies. A regiment hovered in
+## the world lights its card.
 
 const UiProf = preload("res://ui/ui_prof.gd")
 const Style = preload("res://ui/style.gd")
@@ -52,7 +53,8 @@ class Card extends Control:
 		lines.append("Morale %d%%  ·  Fatigue %d%%" % [int(r.morale * 100.0), int(r.fatigue * 100.0)])
 		if d.has("desc"):
 			lines.append(d.desc)
-		lines.append("Click: select  ·  Double-click: go to  ·  B: take the field")
+		lines.append("Click: select  ·  Double-click: follow with the camera  ·  B: take the field")
+		lines.append("Double-click one of his men on the field to fight as him")
 		return "\n".join(lines)
 
 	func _gui_input(e: InputEvent) -> void:
@@ -61,7 +63,7 @@ class Card extends Control:
 			var cmd: Node = strip.hud.cmd
 			if mb.button_index == MOUSE_BUTTON_LEFT:
 				if mb.double_click:
-					cmd.focus_regiment(r)
+					cmd.follow_regiment(r)
 				elif mb.ctrl_pressed and r in cmd.selected:
 					cmd.deselect(r)
 				else:
@@ -126,6 +128,11 @@ class Card extends Control:
 			bx = _badge(sf, bx, by, "❖", Style.PARCHMENT)
 		if ammo >= 0.0 and not r.fire_at_will:
 			bx = _badge(sf, bx, by, "✖", Style.WARN)
+		if r.fire_arrows and r.fire_ammo > 0:
+			bx = _badge(sf, bx, by, "☄", Color(1.0, 0.55, 0.2))
+		var fm: StringName = r.user.get("ui.formation", &"")
+		if fm == &"wedge":
+			bx = _badge(sf, bx, by, "▲", Style.PARCHMENT)
 		# men count
 		var nf := Style.font(&"body_bold")
 		var ty := pr.end.y + 17.0
@@ -149,7 +156,10 @@ class Card extends Control:
 			draw_rect(rect, Color(1, 1, 1, 0.16 if blink else 0.06))
 			draw_string(sf, Vector2(rect.position.x, pr.position.y + pr.size.y * 0.5 + 12), "⚑", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 30, Color(1, 1, 1, 0.9 if blink else 0.5))
 		# border
-		var bc := Style.GOLD_BRIGHT if sel else (Style.GOLD if hovered else Color(Style.GOLD_DIM, 0.9))
+		var world_hover: bool = strip.hud.cmd.hover_regiment == r
+		if world_hover and not sel:
+			draw_rect(rect, Color(1, 1, 1, 0.07))
+		var bc := Style.GOLD_BRIGHT if sel else (Style.GOLD if (hovered or world_hover) else Color(Style.GOLD_DIM, 0.9))
 		draw_rect(rect, bc, false, 2.0 if sel else 1.0)
 		if sel:
 			draw_rect(rect.grow(2.0), Color(Style.GOLD_BRIGHT, 0.35), false, 2.0)

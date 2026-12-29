@@ -52,18 +52,29 @@ const MODEL_WEAPON := {
 	&"Faris": &"sword_shield", &"Spearguard": &"spear", &"AxeGuard": &"poleaxe", &"Bowman": &"bow",
 	&"AlamBearer": &"banner", &"Sultan": &"sword", &"Emir": &"sword", &"Wali": &"staff",
 	&"Qadi": &"staff", &"Scribe": &"unarmed", &"Grower": &"pitchfork", &"Weaver": &"unarmed",
+	# round 4 bodies (recolour variants resolve through Defs.MODELS[m].base, see model_key)
+	&"Crossbowman": &"bow", &"Pilgrim": &"staff", &"Javelineer": &"spear",
 }
 
 ## Bow handling per body (draw seconds to full, arrow speed m/s for lead/flight display).
 const BOWS := {
 	&"Archer": {"name": "Self bow", "draw": 1.05, "speed": 62.0, "spread": 0.9},
 	&"Bowman": {"name": "Composite bow", "draw": 0.85, "speed": 66.0, "spread": 0.8},
+	&"Crossbowman": {"name": "Crossbow", "draw": 1.9, "speed": 78.0, "spread": 0.45},
 	&"_default": {"name": "Bow", "draw": 0.95, "speed": 60.0, "spread": 1.0},
 }
 
 
+## The body model whose weapon tables apply: a recolour variant uses its base model's.
+static func model_key(m: StringName) -> StringName:
+	if MODEL_WEAPON.has(m):
+		return m
+	var md: Dictionary = Defs.MODELS.get(m, {})
+	return md.get("base", m)
+
+
 static func for_soldier(s: Soldier) -> Dictionary:
-	var key: StringName = MODEL_WEAPON.get(s.model, &"sword")
+	var key: StringName = MODEL_WEAPON.get(model_key(s.model), &"sword")
 	var d: Dictionary = (WEAPONS[key] as Dictionary).duplicate()
 	d["key"] = key
 	if s.shield > 0.0 and key != &"bow" and d.pose == &"one_hand":
@@ -77,9 +88,9 @@ static func has_bow(s: Soldier) -> bool:
 
 
 static func bow_for(s: Soldier) -> Dictionary:
-	return BOWS.get(s.model, BOWS[&"_default"])
+	return BOWS.get(model_key(s.model), BOWS[&"_default"])
 
 
 ## Starts in ranged mode when the fused weapon is a bow.
 static func prefers_bow(s: Soldier) -> bool:
-	return has_bow(s) and MODEL_WEAPON.get(s.model, &"") == &"bow"
+	return has_bow(s) and MODEL_WEAPON.get(model_key(s.model), &"") == &"bow"

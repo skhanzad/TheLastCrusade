@@ -72,6 +72,7 @@ func spawn_regiment(type: StringName, faction: int, pos: Vector3, yaw := 0.0, si
 	r.spacing = d.get("spacing", 1.25)
 	r.rank_spacing = r.spacing * 1.15
 	r.morale = d.get("morale", 1.0)
+	r.fire_ammo = int(d.get("fire_arrows", 0))
 	var count := size if size > 0 else Defs.regiment_size(type, Game.setup.army_scale if Game.setup else 1.0)
 	r.initial_size = count
 	r.center = pos
@@ -79,6 +80,7 @@ func spawn_regiment(type: StringName, faction: int, pos: Vector3, yaw := 0.0, si
 	r.order_pos = pos
 	r.order_yaw = yaw
 	var basis := Basis(Vector3.UP, yaw)
+	var variants: Array = d.get("models", [])   ## Defs "models": per-soldier body variants
 	for i in count:
 		var file := i % r.files
 		var rank := i / r.files
@@ -87,6 +89,8 @@ func spawn_regiment(type: StringName, faction: int, pos: Vector3, yaw := 0.0, si
 		var model := &""
 		if i == 0 and d.has("leader_model"):
 			model = d.leader_model
+		elif variants.size() > 1:
+			model = variants[randi() % variants.size()]
 		var s := spawn_soldier(type, faction, p, yaw, r, model)
 		s.slot = slot
 		s.is_leader = i == 0 and d.has("leader_model")
@@ -134,6 +138,14 @@ func order_attack_building(regs: Array, b: Building, append := false) -> void:
 	for r: Regiment in regs:
 		r.run = true
 		r.set_order(Regiment.Order.ATTACK, b.pos, 0.0, null, b, append)
+
+
+## Fire arrows: bow/crossbow regiments with Defs "fire_arrows" > 0 switch to fire arrows.
+## Each volley spends one fire_ammo. Fire arrows light what they hit: buildings, siege
+## engines, dry grass and brush (the fire then spreads; see ARCHITECTURE.md "Fire").
+func set_fire_arrows(regs: Array, on: bool) -> void:
+	for r: Regiment in regs:
+		r.fire_arrows = on and r.fire_ammo > 0
 
 
 func order_halt(regs: Array) -> void:
@@ -253,6 +265,13 @@ func fire_projectile(kind: StringName, from: Vector3, to: Vector3, faction: int,
 			if splash <= 0.0:
 				break
 	Game.projectile_impact.emit(kind, to, splash, faction, Game.terrain.surface(to.x, to.z) if Game.terrain else &"dirt")
+
+
+## Scripted shot: a siege engine (SiegeEngine, or the Regiment crewing it) looses now at aim,
+## ignoring reload, deployment and ammo; a ram swings at the gate or wall it is battering.
+## Returns false when it cannot (no engine, dead, a siege tower). Baseline: no engines.
+func engine_fire_now(_engine_or_regiment: Object, _aim: Vector3) -> bool:
+	return false
 
 
 # ---------------------------------------------------------------------------

@@ -15,6 +15,18 @@ var _content: VBoxContainer
 var _tabstrip: HBoxContainer
 var _left_actions: VBoxContainer
 var _rel: StringName = &"neutral"
+## Daily refreshes rebuild the open tab only when what it shows changed (rebuilding the
+## construction grid costs ~20 ms): _sig is the structure the tab was built from; numbers
+## that tick every day (purse, stores, build progress) are refreshed in place or at most
+## every SOFT_MS of real time.
+const SOFT_MS := 4000
+var _sig := ""
+var _soft_sig := ""
+var _built_ms := 0
+var _live_meter: ProgressBar = null
+var _live_left: Label = null
+var _live_reason := {}                  ## building type -> its "Needs 40 more wood" label
+static var _digits: RegEx
 
 
 const WIN := Rect2(566, 34, 1320, 296)     ## the framed view of the town painting (own / allied)
@@ -91,8 +103,76 @@ func _crop(tex: Texture2D, target: Vector2, bias: float) -> Texture2D:
 func refresh() -> void:
 	if not is_inside_tree() or settlement == null:
 		return
+	if _sig != "" and _signature() == _sig:
+		_update_live()
+		if _soft_signature() == _soft_sig or Time.get_ticks_msec() - _built_ms < SOFT_MS:
+			return
 	_fill_actions()
 	_show_tab(tab)
+
+
+## What the actions and the open tab are built from, without the numbers that change daily.
+func _signature() -> String:
+	var s := settlement
+	var p := me()
+	var parts: Array = [tab, _rel, _present(), p.state if p else &"", s.faction, s.owner, s.siege.is_empty(),
+		s.raided_until <= state.day, bool(s.user.get("auto", false))]
+	for q: Dictionary in s.build_queue:
+		parts.append([q.get("type", &""), q.get("level", 1), q.get("days", 0.0)])
+	var name_: String = String(_tabs[tab][0]) if tab >= 0 and tab < _tabs.size() else ""
+	if name_ == "Construction" and sim:
+		var have := _have()
+		for o: Dictionary in sim.buildings_for(s):
+			var afford := []
+			var cost: Dictionary = o.get("cost", {})
+			for k in cost:
+				afford.append(float(have.get(k, have.get(String(k), 0.0))) >= float(cost[k]))
+			parts.append([o.get("type", &""), o.get("level", 0), o.get("ok", false), o.get("queued", false),
+				_no_digits(String(o.get("reason", ""))), afford])
+	elif name_ == "Recruitment":
+		for o: Dictionary in _recruit_opts():
+			parts.append([o.get("unit", &""), o.get("count", 0), o.get("ok", false), _no_digits(String(o.get("reason", "")))])
+		parts.append(p.size() if p else 0)
+	elif name_ == "Garrison":
+		parts.append(str(p.troops) if p else "")
+		parts.append(str(s.garrison))
+		parts.append(s.militia)
+	return str(parts)
+
+
+## Numbers the tab shows that tick every day (rebuilt at most every SOFT_MS).
+func _soft_signature() -> String:
+	var l := state.player()
+	var name_: String = String(_tabs[tab][0]) if tab >= 0 and tab < _tabs.size() else ""
+	if name_ == "Construction":
+		return ""                      # its only daily number (progress) is updated in place
+	return str([int(l.gold) if l else 0, settlement.stock, settlement.production])
+
+
+static func _no_digits(t: String) -> String:
+	if _digits == null:
+		_digits = RegEx.create_from_string("[0-9]+")
+	return _digits.sub(t, "#", true)
+
+
+## Daily numbers of the construction tab (first project's progress, the "needs ... more"
+## lines), set in place instead of rebuilding the tab.
+func _update_live() -> void:
+	if not _live_reason.is_empty() and sim:
+		for o: Dictionary in sim.buildings_for(settlement):
+			var lb: Label = _live_reason.get(StringName(o.get("type", &"")))
+			if is_instance_valid(lb):
+				lb.text = String(o.get("reason", ""))
+	if not is_instance_valid(_live_meter) or settlement.build_queue.is_empty():
+		return
+	var q: Dictionary = settlement.build_queue[0]
+	var days := float(q.get("days", 0.0))
+	var prog := float(q.get("progress", 0.0))
+	var frac := clampf(prog / days if days > 0.0 else prog, 0.0, 1.0)
+	_live_meter.value = frac
+	_live_meter.tooltip_text = "%s done" % Kit.pct(frac)
+	if is_instance_valid(_live_left):
+		_live_left.text = "%s left" % Kit.days_text(maxf(0.0, days * (1.0 - frac)))
 
 
 func on_settlement_changed(s: Settlement) -> void:
@@ -312,8 +392,14 @@ func _show_tab(i: int) -> void:
 		return
 	tab = clampi(i, 0, _tabs.size() - 1)
 	Kit.clear(_content)
+	_live_meter = null
+	_live_left = null
+	_live_reason.clear()
 	var cb: Callable = _tabs[tab][1]
 	cb.call()
+	_sig = _signature()
+	_soft_sig = _soft_signature()
+	_built_ms = Time.get_ticks_msec()
 
 
 func _stock_bar() -> Control:
@@ -407,8 +493,10 @@ func _queue_item(q: Dictionary, opts: Array, index: int) -> Control:
 	var h := Kit.hbox(8)
 	v.add_child(h)
 	if index == 0:
-		h.add_child(Kit.meter(frac, Style.GOLD, 150, 10, "%s done" % Kit.pct(frac)))
-		h.add_child(Style.label("%s left" % Kit.days_text(maxf(0.0, days * (1.0 - frac))), 15, Style.TEXT, &"body"))
+		_live_meter = Kit.meter(frac, Style.GOLD, 150, 10, "%s done" % Kit.pct(frac))
+		h.add_child(_live_meter)
+		_live_left = Style.label("%s left" % Kit.days_text(maxf(0.0, days * (1.0 - frac))), 15, Style.TEXT, &"body")
+		h.add_child(_live_left)
 	else:
 		h.add_child(Style.label("Waiting for the masons  ·  %s" % Kit.days_text(days), 15, Style.TEXT_DIM, &"italic"))
 	if _mine() and sim and sim.has_method("cancel_build"):
@@ -500,7 +588,9 @@ func _building_card(o: Dictionary) -> Control:
 		b.tooltip_text = String(o.get("reason", "")) if not ok else "Start building (%s)" % Kit.days_text(float(o.get("days", 1.0)))
 		foot.add_child(b)
 	if not ok and lvl < mx and not queued and String(o.get("reason", "")) != "":
-		v.add_child(Style.label(String(o.get("reason", "")), 14, Style.BAD.lerp(Style.TEXT, 0.3), &"italic"))
+		var why := Style.label(String(o.get("reason", "")), 14, Style.BAD.lerp(Style.TEXT, 0.3), &"italic")
+		_live_reason[type] = why
+		v.add_child(why)
 	return c
 
 

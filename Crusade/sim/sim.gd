@@ -335,7 +335,7 @@ func spawn_soldier(type: StringName, faction: int, pos: Vector3, yaw := 0.0, reg
 	var w: Array = WEAPONS.get(type, [&"blade", 1.6, 1.9])
 	s.wkind = d.get("weapon_kind", w[0])
 	s.reach = d.get("reach", w[1])
-	s.atk_interval = w[2]
+	s.atk_interval = d.get("atk_interval", w[2])
 	if LEADER_WEAPONS.has(s.model):
 		s.wkind = LEADER_WEAPONS[s.model]
 	if d.has("heal"):
@@ -395,6 +395,7 @@ func spawn_regiment(type: StringName, faction: int, pos: Vector3, yaw := 0.0, si
 	r.initial_size = count
 	r.files = mini(r.files, count) if count < r.files else r.files
 	var bas := Basis(Vector3.UP, yaw)
+	var variants: Array = d.get("models", [])   # units round 4: per-soldier body variants
 	for i in count:
 		var file := i % r.files
 		var rank := i / r.files
@@ -403,6 +404,8 @@ func spawn_regiment(type: StringName, faction: int, pos: Vector3, yaw := 0.0, si
 		var model := &""
 		if i == 0 and d.has("leader_model"):
 			model = d.leader_model
+		elif variants.size() > 1:
+			model = variants[randi() % variants.size()]
 		var s: Unit = spawn_soldier(type, faction, p, yaw, r, model)
 		s.slot = slot
 		s.slot_i = i
@@ -452,10 +455,12 @@ func _new_troop(type: StringName, faction: int, pos: Vector3, yaw: float) -> Tro
 	r.is_general = d.get("general", false)
 	r.is_hero = d.get("hero", false) or r.role_s == &"hero"
 	r.mass = d.get("mass", 80.0)
+	r.tire = 1.0 / clampf(float(d.get("stamina", 1.0)), 0.4, 2.0)
 	if r.is_ranged:
 		r.mrange = d.missile.range
 		r.marc = d.missile.get("arc", true)
 		r.mreload = d.missile.reload
+		r.fire_ammo = int(d.get("fire_arrows", 0))   # fire volleys (SimApi.set_fire_arrows)
 	r.walk = d.get("speed", 1.4)
 	r.runv = d.get("run", 3.5)
 	if r.is_cav:
@@ -696,7 +701,8 @@ func damage(s: Soldier, amount: float, attacker: Soldier = null, dir := Vector3.
 	if not s.alive or amount <= 0.0:
 		return
 	var arm := s.armor
-	if kind == &"bolt" or (attacker and attacker.pierce and (kind == &"chop" or kind == &"blade" or kind == &"pierce")):
+	# "pierce" units: axes and poleaxes, and crossbows (their bolts fly as kind &"arrow")
+	if kind == &"bolt" or (attacker and attacker.pierce and (kind == &"chop" or kind == &"blade" or kind == &"pierce" or kind == &"arrow")):
 		arm *= 0.5
 	elif kind == &"crush" or kind == &"fire":
 		arm *= 0.3
@@ -888,6 +894,13 @@ func _ignite(u: Unit) -> void:
 	if u.user.get("sim.burn", 0.0) <= 0.0:
 		_burning.append(u)
 	u.user["sim.burn"] = 4.0
+
+
+func engine_fire_now(engine_or_regiment: Object, aim: Vector3) -> bool:
+	var e: SiegeEngine = engine_or_regiment as SiegeEngine
+	if e == null and engine_or_regiment is Regiment:
+		e = (engine_or_regiment as Regiment).siege_engine
+	return siege.fire_now(e, aim) if e else false
 
 
 ## Ballistic missile with hit testing (arrows, bolts, stones, boulders, fire pots).
@@ -2259,6 +2272,32 @@ func _start_strike(s: Unit, t: Unit, now: float) -> void:
 	s.strike_target = t
 	s.next_atk = now + maxf(ci.x / spd, s.atk_interval * randf_range(0.85, 1.3) * (1.0 + 0.3 * fat))
 	_strikes.append(s)
+	_schedule_parry(t, s, clip, now)
+
+
+## Matched pair (animation): a free defender who faces the blow raises his guard so that the parry's
+## contact frame meets the attacker's impact (the clip starts in the future; the renderer keeps the
+## Guard running until then). Whether the blow is stopped is still rolled in _resolve_strike; a
+## blow that gets through cuts the parry short with Hit.
+func _schedule_parry(t: Unit, a: Unit, clip: StringName, now: float) -> void:
+	if t == null or not t.alive or t.embodied or t.mount != &"" or t.braced or now < t.lock_until or t.strike_at > now:
+		return
+	var dx := a.pos.x - t.pos.x
+	var dz := a.pos.z - t.pos.z
+	var tf := t.forward()
+	if dx * tf.x + dz * tf.z < 0.3 * sqrt(dx * dx + dz * dz):
+		return
+	var pc: StringName = Game.crowd.call(&"parry_clip", t.model, clip) if Game.crowd and Game.crowd.has_method(&"parry_clip") else &"Block"
+	var pi := clip_info(t.model, pc)
+	var contact := pi.x * pi.y
+	var pspd := 1.0
+	var start := a.strike_at - contact
+	if start < now:
+		pspd = clampf(contact / maxf(a.strike_at - now, 0.05), 1.0, 1.7)
+		start = maxf(now, a.strike_at - contact / pspd)
+	t.play(pc, pspd, true)
+	t.anim_t0 = start
+	t.lock_until = start + pi.x / pspd
 
 
 func _start_building_strike(s: Unit, now: float) -> void:
@@ -2337,6 +2376,8 @@ func _resolve_strike(a: Unit, t: Unit, now: float) -> void:
 	var p_hit := clampf(0.45 + (atk - dfn) * 0.035, 0.08, 0.95)
 	var hit_pos := t.pos + Vector3.UP * (2.4 if t.mount != &"" else 1.35) - dir * 0.25
 	if randf() < p_hit:
+		if t.lock_until > now and (t.anim == &"Block" or t.anim == &"ParryL" or t.anim == &"ParryR"):
+			t.lock_until = now   # the blow beat the parry: let the Hit reaction play
 		var kind := a.wkind
 		if a.mount != &"" and since < 3.0 and a.charge_hits <= 1:
 			kind = &"pierce"
@@ -2611,16 +2652,37 @@ func _release(s: Unit) -> void:
 	var r := s.regiment as Troop
 	if r:
 		sigma *= 1.0 + 0.6 * r.fatigue
+	# units round 4: Defs missile "accuracy" (scatter multiplier) and "splash" (naphtha pots)
+	var md: Dictionary = s.def().get("missile", {})
+	sigma *= float(md.get("accuracy", 1.0))
 	aim.x += randfn(0.0, sigma)
 	aim.z += randfn(0.0, sigma)
 	if not arc:
 		aim.y += randfn(0.0, sigma * 0.25)
 	s.ammo -= 1
-	missiles.launch(s.mkind, from, aim, s.faction, s.missile_damage, s, arc, 0.0, fire)
+	if _fire_volley(s):
+		fire = true
+	missiles.launch(s.mkind, from, aim, s.faction, s.missile_damage, s, arc, float(md.get("splash", 0.0)), fire)
 	if s.faction >= 0 and stats.has(s.faction):
 		stats[s.faction].shots += 1
 	if s.mount == &"":
 		set_face(s, atan2(aim.x - from.x, aim.z - from.z))
+
+
+## Fire arrows (Regiment.fire_arrows): every shot of a volley burns while the regiment has
+## fire_ammo; one fire_ammo is spent per volley (volleys are told apart by Troop.volley_t,
+## which regiments.gd sets when it schedules one). Out of ammo: back to plain arrows.
+func _fire_volley(s: Unit) -> bool:
+	var r := s.regiment as Troop
+	if r == null or not r.fire_arrows:
+		return false
+	if r.user.get("sim.fire_vt", -1.0) != r.volley_t:
+		if r.fire_ammo <= 0:
+			r.fire_arrows = false
+			return false
+		r.fire_ammo -= 1
+		r.user["sim.fire_vt"] = r.volley_t
+	return true
 
 
 func _process_burning(dt: float) -> void:

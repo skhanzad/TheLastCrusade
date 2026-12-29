@@ -21,6 +21,10 @@ def nrm(v):
     return v / np.linalg.norm(v)
 
 
+GRIP_REF_ARM = 0.53
+FREE_ROLL_L = {'Javelineer'}   # off hand holds a loose bundle (spare javelins): its roll follows the forearm
+
+
 class Ctx:
     """Per-character helpers used by the clip templates."""
 
@@ -29,12 +33,17 @@ class Ctx:
         self.cls = r.cls
         self.k = r.arm_len / 0.98          # arm scale vs the knight
         self.kl = r.leg_len / 0.834        # leg scale
+        # off-hand spacing on a shaft (gL, metres) is authored for ~0.53 m arms: shorter arms grip closer together
+        self.grip_k = min(1.0, r.arm_len / GRIP_REF_ARM)
         self.sh = {s: r.p['UpperArm.' + s].copy() for s in 'LR'}
         self.hand0 = {s: r.p['Hand.' + s].copy() for s in 'LR'}
         self.two = r.two_handed
         pr = r.prop
         self.aim0 = {s: pr[s]['axis_w'].copy() for s in 'LR'}
         self.edge0 = {s: pr[s]['edge_w'].copy() for s in 'LR'}
+        if pr['R'].get('crossbow'):
+            import crossbow     # its carry becomes the rest hand of every clip
+            crossbow.carry_rest(self)
         self.hip_x = {s: float(r.p['UpperLeg.' + s][0]) for s in 'LR'}
         from solve import Solver
         _s = Solver(r)
@@ -103,7 +112,9 @@ class Ctx:
                 aim = D.T @ v['wa' + sd]
                 edge = D.T @ v['we' + sd] if v.get('we' + sd) is not None else self.edge_for(sd, nrm(aim))
             aim = nrm(aim)
-            if self.free_roll(sd):
+            if self.free_roll(sd) or (sd == 'L' and ((self.cls == 'bow' and v.get('weL') is None) or self.r.model in FREE_ROLL_L)):
+                # (bow hand: only the shooting keys pin the bow's facing (world edge); elsewhere the forearm
+                #  roll that suits the wrist decides it, the keyed bow-hand edges twisted it up to 157 deg)
                 s['hand.' + sd] = dict(pos=hp, aim=aim, space='chest')
             else:
                 edge = edge - aim * (edge @ aim)
@@ -111,7 +122,7 @@ class Ctx:
                     edge = self.edge_for(sd, aim)
                 s['hand.' + sd] = dict(pos=hp, rot=r.hand_rot_for(sd, aim, nrm(edge)), space='chest')
             if gw > 1e-4:
-                s['hand.L'] = dict(shaft=float(v['gL'][0]), w=min(gw, 1.0), free=s['hand.L'],
+                s['hand.L'] = dict(shaft=float(v['gL'][0]) * self.grip_k, w=min(gw, 1.0), free=s['hand.L'],
                                    edge=D @ (v['eL'] if v.get('geL') is None else v['geL']))
         return s
 
@@ -119,7 +130,7 @@ class Ctx:
         if self.two:
             return False
         if sd == 'R':
-            return True
+            return not self.r.prop['R'].get('pin')     # a pinned prop (crossbow) keeps its keyed roll
         return self.r.prop['L']['kind'] == 'empty'
 
     # weapon orientation helper for keys: aim + edge (edge follows minimal rotation from rest if None)

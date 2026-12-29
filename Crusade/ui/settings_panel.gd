@@ -283,6 +283,13 @@ func _page_game() -> Control:
 	_row(p, "Camera speed", _slider(float(Settings.get_value("game", "camera_speed")), 0.5, 2.0, 0.05,
 		func(x: float) -> String: return "%.2f×" % x,
 		func(x: float) -> void: Settings.set_value("game", "camera_speed", x)))
+	_row(p, "Zoom speed", _slider(float(Settings.get_value("game", "zoom_speed")), 0.5, 2.0, 0.05,
+		func(x: float) -> String: return "%.2f×" % x,
+		func(x: float) -> void: Settings.set_value("game", "zoom_speed", x)))
+	_row(p, "Zoom to cursor", _toggle(bool(Settings.get_value("game", "zoom_to_cursor")), func(on: bool) -> void:
+		Settings.set_value("game", "zoom_to_cursor", on)), "The ground under the cursor stays under it while zooming.")
+	_row(p, "Invert zoom", _toggle(bool(Settings.get_value("game", "invert_zoom")), func(on: bool) -> void:
+		Settings.set_value("game", "invert_zoom", on)), "Wheel up zooms out.")
 	return p
 
 

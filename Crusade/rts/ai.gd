@@ -24,10 +24,14 @@ const DIFF := [
 ]
 ## Base appetite for each regiment type (scaled by counters and balance).
 const WEIGHTS := {
-	&"Spearmen": 3.0, &"MenAtArms": 3.0, &"Axemen": 2.0, &"Archers": 3.2, &"Knights": 2.4, &"Sergeants": 1.6,
+	&"Spearmen": 2.4, &"MenAtArms": 2.4, &"Axemen": 1.8, &"Archers": 2.2, &"Knights": 1.8, &"Sergeants": 1.3,
 	&"BaronsHousehold": 0.8, &"DukesLances": 0.7, &"Monks": 0.6, &"Bishop": 0.5,
-	&"Ahdath": 3.0, &"Ghilman": 3.0, &"Jandariya": 2.0, &"Bowmen": 3.2, &"Mamluks": 2.3, &"HorseArchers": 2.4,
-	&"CamelArchers": 1.4, &"CamelRiders": 1.4, &"EmirsAskar": 0.7, &"Physicians": 0.6, &"Qadi": 0.5, &"Wali": 0.0,
+	&"Pilgrims": 1.2, &"DismountedKnights": 1.0, &"HospitallerSergeants": 1.0, &"MaroniteArchers": 1.2,
+	&"Crossbowmen": 1.4, &"ArmenianJavelins": 0.8, &"FrankishKnights": 1.4, &"Hospitallers": 1.0, &"Turcopoles": 1.2,
+	&"Ahdath": 2.4, &"Ghilman": 2.4, &"Jandariya": 1.6, &"Bowmen": 2.2, &"Mamluks": 1.8, &"HorseArchers": 2.0,
+	&"CamelArchers": 1.2, &"CamelRiders": 1.2, &"EmirsAskar": 0.7, &"Physicians": 0.6, &"Qadi": 0.5, &"Wali": 0.0,
+	&"Mutatawwia": 1.2, &"Daylami": 1.4, &"ArabArchers": 1.2, &"GhulamArchers": 1.2, &"SyrianCrossbowmen": 1.0,
+	&"Naffatun": 0.8, &"KurdishCavalry": 1.4, &"TawashiLancers": 0.8, &"BedouinLancers": 1.2,
 }
 ## Personalities (picked per AI from the battle seed, or `--ai-style rush|boom|balanced`):
 ## multipliers on the difficulty table so two AIs rarely play the same game.

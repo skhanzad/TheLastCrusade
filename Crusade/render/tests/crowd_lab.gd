@@ -52,6 +52,8 @@ func _ready() -> void:
 		"clips": _clips()
 		"bench": _bench()
 		"api": _api()
+		"duel": _duel()
+		"column": _column()
 	print("LAB %s ready: %s" % [scenario, Game.crowd.stats()])
 
 
@@ -158,6 +160,233 @@ func _bench() -> void:
 		s.gore = Soldier.GORE_HEAD if _rng.randf() < 0.1 else 0
 
 
+## Duelling pairs driven by a small replica of the sim's melee loop (sim.gd _start_strike /
+## _resolve_strike / damage / _anim_locomotion): strikes, Guard between them, hits, blocks,
+## deaths and a fresh man walking up. `--parry late` reproduces the old reaction (Block played
+## at the moment of impact); the default schedules the defender's parry so it meets the blow.
+var _pairs: Array = []          # [{a, b}] per pair; per soldier state in s.user["lab.*"]
+var _duel_parry := "timed"
+const _DUEL_MODELS := [[&"Knight", &"Faris"], [&"Spearman", &"Spearguard"], [&"Axeman", &"AxeGuard"],
+	[&"King", &"Sultan"], [&"Duke", &"Emir"], [&"Baron", &"Bowman"]]
+
+
+func _duel() -> void:
+	_duel_parry = Game.arg("parry", "timed")
+	var n := mini(int(Game.arg("pairs", "4")), _DUEL_MODELS.size())
+	for i in n:
+		var x := (i - (n - 1) * 0.5) * 3.2
+		var a := _spawn(_DUEL_MODELS[i][0], Vector3(x, 0, 0.85), PI, &"Guard", &"", 0)
+		var b := _spawn(_DUEL_MODELS[i][1], Vector3(x, 0, -0.85), 0.0, &"Guard", &"", 1)
+		for s in [a, b]:
+			_duel_init(s, Game.time + _rng.randf_range(0.3, 2.0))
+		a.user["lab.foe"] = b
+		b.user["lab.foe"] = a
+		_pairs.append([a, b])
+
+
+func _duel_init(s: Soldier, next_atk: float) -> void:
+	s.user["lab.next"] = next_atk
+	s.user["lab.lock"] = 0.0
+	s.user["lab.strike"] = -1.0
+	s.user["lab.hits"] = 0
+	s.user["lab.roll"] = -1.0
+	s.anim_t0 -= _rng.randf() * 2.0
+
+
+func _clip_info(model: StringName, clip: StringName) -> Vector2:
+	var L: float = Game.crowd.clip_length(model, clip)
+	var imp := 0.45
+	var md: Dictionary = (Game.crowd._man_units.get("models", {}) as Dictionary).get(String(model), {})
+	var cd: Dictionary = (md.get("clips", {}) as Dictionary).get(String(clip), {})
+	imp = float(cd.get("impact", cd.get("parry", imp)))
+	return Vector2(L, imp)
+
+
+func _duel_step(now: float) -> void:
+	for pair in _pairs:
+		for k in 2:
+			var s: Soldier = pair[k]
+			var foe: Soldier = s.user["lab.foe"]
+			if not s.alive:
+				if now - s.death_time > 3.5 and not s.user.has("lab.replaced"):
+					s.user["lab.replaced"] = true
+					var fresh := _spawn(s.model, s.pos + Vector3(0, 0, 5.0 if k == 0 else -5.0), s.yaw, &"Walk", &"", s.faction)
+					fresh.user["lab.walk_to"] = s.pos + Vector3(0.6, 0, 0)
+					fresh.user["lab.foe"] = foe
+					_duel_init(fresh, now + 99.0)
+					fresh.anim_t0 = now
+					pair[k] = fresh
+					foe.user["lab.foe"] = fresh
+				continue
+			if s.user.has("lab.walk_to"):
+				var tgt: Vector3 = s.user["lab.walk_to"]
+				var d := tgt - s.pos
+				d.y = 0.0
+				if d.length() < 0.05:
+					s.user.erase("lab.walk_to")
+					s.user["lab.next"] = now + 0.8
+				else:
+					s.yaw = atan2(d.x, d.z)
+					s.pos += d.normalized() * minf(d.length(), 1.4 * get_process_delta_time() * Game.time_scale)
+					if s.anim != &"Walk":
+						s.play(&"Walk", 1.0)
+					continue
+			if not foe.alive or foe.user.has("lab.walk_to"):
+				if now >= float(s.user["lab.lock"]) and s.anim != &"Guard":
+					s.play(&"Guard", _rng.randf_range(0.9, 1.1))
+				continue
+			# face the foe (rate-limited like the sim)
+			var to := foe.pos - s.pos
+			var want := atan2(to.x, to.z)
+			var dy := wrapf(want - s.yaw, -PI, PI)
+			s.yaw += clampf(dy, -4.0 * get_process_delta_time(), 4.0 * get_process_delta_time())
+			var strike_at: float = s.user["lab.strike"]
+			if strike_at > 0.0 and now >= strike_at:
+				s.user["lab.strike"] = -1.0
+				_duel_resolve(s, foe, now)
+			if now >= float(s.user["lab.lock"]):
+				if now >= float(s.user["lab.next"]):
+					_duel_strike(s, foe, now)
+				elif not (s.anim == &"Guard") and s.anim != &"Walk":
+					s.play(&"Guard", _rng.randf_range(0.9, 1.1))
+					s.anim_t0 -= _rng.randf() * 2.0
+				elif s.anim == &"Walk":
+					s.play(&"Guard", _rng.randf_range(0.9, 1.1))
+
+
+func _duel_strike(s: Soldier, t: Soldier, now: float) -> void:
+	var r := _rng.randf()
+	var c: StringName = &"Attack1" if r < 0.36 else (&"Attack2" if r < 0.62 else (&"Attack3" if r < 0.82 else &"Thrust"))
+	if c == s.anim:
+		c = Defs.STRIKE_CLIPS[(Defs.STRIKE_CLIPS.find(c) + 1 + _rng.randi() % 3) % Defs.STRIKE_CLIPS.size()]
+	var ci := _clip_info(s.model, c)
+	var spd := _rng.randf_range(0.95, 1.15)
+	s.play(c, spd, true)
+	s.user["lab.lock"] = now + ci.x / spd
+	s.user["lab.strike"] = now + ci.x * ci.y / spd
+	s.user["lab.next"] = now + maxf(ci.x / spd, 1.7 * _rng.randf_range(0.85, 1.3))
+	s.user["lab.roll"] = _rng.randf()
+	if _duel_parry != "late":
+		_duel_schedule_parry(s, t, c, now)
+
+
+## The same rule sim.gd uses: a defender who will stop this blow starts his parry so that its
+## contact frame meets the attacker's impact.
+func _duel_schedule_parry(a: Soldier, t: Soldier, clip: StringName, now: float) -> void:
+	if float(a.user["lab.roll"]) < 0.45 or now < float(t.user["lab.lock"]) or float(t.user["lab.strike"]) > now:
+		return
+	var pc: StringName = Game.crowd.parry_clip(t.model, clip) if Game.crowd.has_method(&"parry_clip") else &"Block"
+	var pi := _clip_info(t.model, pc)
+	var contact := pi.y if pc != &"Block" else 0.3
+	var hit_at: float = a.user["lab.strike"]
+	var pspd := 1.0
+	var start := hit_at - pi.x * contact / pspd
+	if start < now:
+		pspd = clampf(pi.x * contact / maxf(hit_at - now, 0.05), 1.0, 1.6)
+		start = maxf(now, hit_at - pi.x * contact / pspd)
+	t.play(pc, pspd, true)
+	t.anim_t0 = start
+	t.user["lab.lock"] = start + pi.x / pspd
+	t.user["lab.parry"] = true
+
+
+func _duel_resolve(a: Soldier, t: Soldier, now: float) -> void:
+	var hit := float(a.user["lab.roll"]) < 0.45
+	if hit:
+		t.blood = minf(1.0, t.blood + 0.2)
+		t.user["lab.hits"] = int(t.user["lab.hits"]) + 1
+		if int(t.user["lab.hits"]) >= 4:
+			t.alive = false
+			t.death_time = now
+			t.play(&"Death2" if _rng.randf() < 0.5 else &"Death1", _rng.randf_range(0.9, 1.1), true)
+			Game.crowd._force.append(t.render_handle)
+			return
+		if now >= float(t.user["lab.lock"]) and float(t.user["lab.strike"]) < now:
+			t.play(&"Hit", _rng.randf_range(0.9, 1.2), true)
+			t.user["lab.lock"] = now + 0.45
+	elif not t.user.get("lab.parry", false):
+		if now >= float(t.user["lab.lock"]) and float(t.user["lab.strike"]) < now:
+			t.play(&"Block", _rng.randf_range(1.0, 1.3), true)
+			t.user["lab.lock"] = now + 0.5
+	t.user["lab.parry"] = false
+
+
+## A marching column (mixed bodies): walk, wheel 90 degrees, double time, halt, idle, march off.
+var _col: Array[Soldier] = []
+var _col_t := 0.0
+
+
+func _column() -> void:
+	var models := [&"Spearman", &"Knight", &"Axeman", &"Archer", &"Spearguard", &"Faris", &"AxeGuard", &"Bowman"]
+	for r in 6:
+		for f in 4:
+			var s := _spawn(models[(r * 4 + f) % models.size()], Vector3((f - 1.5) * 1.3, 0, -r * 1.6), 0.0, &"Idle", &"", r % 2)
+			s.user["lab.off"] = Vector2((f - 1.5) * 1.3, -r * 1.6)
+			s.anim_t0 -= _rng.randf() * 3.0
+			_col.append(s)
+
+
+func _column_step(dt: float) -> void:
+	_col_t += dt
+	# script (s): 0-1 idle, 1-5 walk north, 5-8 wheel right while walking, 8-11 run east, 11-12 slow,
+	# 12-15 halt (idle), 15+ walk again (loop every 18 s)
+	var t := fmod(_col_t, 18.0)
+	var spd := 0.0
+	var turn := 0.0
+	if t < 1.0:
+		spd = 0.0
+	elif t < 5.0:
+		spd = 1.4
+	elif t < 8.0:
+		spd = 1.4
+		turn = PI * 0.5 / 3.0
+	elif t < 11.0:
+		spd = 3.6
+	elif t < 12.0:
+		spd = 1.2
+	elif t < 15.0:
+		spd = 0.0
+	else:
+		spd = 1.4
+	for s in _col:
+		var hd := s.yaw + turn * dt
+		s.yaw = hd
+		var v := Vector3(sin(hd), 0, cos(hd)) * spd
+		s.pos += v * dt
+		s.pos.y = Game.terrain.height(s.pos.x, s.pos.z)
+		if spd < 0.2:
+			if s.anim != &"Idle":
+				s.play(&"Idle", _rng.randf_range(0.85, 1.15))
+				s.anim_t0 -= _rng.randf() * 3.0
+		elif spd < 2.3:
+			_lab_loop(s, &"Walk", spd / 1.4)
+		else:
+			_lab_loop(s, &"Run", spd / 3.5)
+	# camera rides along at a fixed offset from the column (feet vs ground shows any sliding)
+	var c := Vector3.ZERO
+	for s in _col:
+		c += s.pos
+	c /= maxf(1.0, _col.size())
+	var off := Vector3(5.5, 2.0, 4.5)
+	var v := Game.arg("cam-off", "").split_floats(",")
+	if v.size() == 3:
+		off = Vector3(v[0], v[1], v[2])
+	cam.look_at_from_position(c + off, c + Vector3(0, 0.8, 0))
+
+
+func _lab_loop(s: Soldier, clip: StringName, spd: float) -> void:
+	if s.anim == clip:
+		if absf(spd - s.anim_speed) > s.anim_speed * 0.12:
+			var now := Game.time
+			var phase := (now - s.anim_t0) * s.anim_speed
+			s.anim_speed = spd
+			s.anim_t0 = now - phase / spd
+		return
+	s.anim = clip
+	s.anim_speed = spd
+	s.anim_t0 = Game.time - _rng.randf() * 0.5
+
+
 func _api() -> void:
 	var cr = Game.crowd
 	var fails := 0
@@ -221,6 +450,10 @@ func _process(delta: float) -> void:
 	if not Game.running:
 		return
 	var dt := Game.step(delta)
+	if scenario == "duel":
+		_duel_step(Game.time)
+	elif scenario == "column":
+		_column_step(dt)
 	if scenario == "bench":
 		for s in moving:
 			if not s.alive:

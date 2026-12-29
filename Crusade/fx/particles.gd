@@ -11,6 +11,8 @@ const SH_DROP := preload("res://fx/shaders/drop.gdshader")
 const SH_PUFF := preload("res://fx/shaders/puff.gdshader")
 const SH_SPARK := preload("res://fx/shaders/spark.gdshader")
 const SH_FLAME := preload("res://fx/shaders/flame.gdshader")
+const SH_FIRE_SPRITE := preload("res://fx/shaders/fire_sprite.gdshader")
+const SH_SMOKE_FLIP := preload("res://fx/shaders/smoke_flip.gdshader")
 const SH_EMBER := preload("res://fx/shaders/ember.gdshader")
 const SH_CHUNK := preload("res://fx/shaders/chunk.gdshader")
 
@@ -38,6 +40,12 @@ func setup(textures: Dictionary) -> void:
 	dropped_by.resize(COUNT)
 	var smoke_tex: Texture2D = textures.get("smoke")
 	var noise_tex: Texture2D = textures.get("noise")
+	# simulated flipbooks (fx/textures/flipbooks); the procedural shaders remain as fallback
+	var fb_flame: Texture2D = textures.get("fb_torch")
+	var fb_smoke_l: Texture2D = textures.get("fb_smoke_light")
+	var fb_smoke_d: Texture2D = textures.get("fb_smoke_density")
+	var flip := fb_flame != null and not Game.flag("fx-procedural")
+	var flip_smoke := fb_smoke_l != null and fb_smoke_d != null and not Game.flag("fx-procedural")
 	for i in COUNT:
 		var p := GPUParticles3D.new()
 		p.name = ["Drops", "Mist", "Sparks", "Dust", "Chunks", "Splinters", "Smoke", "Flames", "Embers"][i]
@@ -98,23 +106,36 @@ func setup(textures: Dictionary) -> void:
 					mesh = b
 					pm.set_shader_parameter("mesh_scale", Vector3(0.22, 0.12, 1.0))
 			SMOKE:
-				_proc(pm, 0.0, 0.25, 1.1, 0.85, 1.4, 6.0, 0, 0.0, 0)
+				_proc(pm, 0.0, 0.25, 1.1, 0.85, 1.4, 6.0 if not flip_smoke else 4.2, 0, 0.0, 0)
 				pm.set_shader_parameter("grow_power", 0.55)
 				p.lifetime = 90.0
 				p.draw_order = GPUParticles3D.DRAW_ORDER_VIEW_DEPTH
-				dm.shader = SH_PUFF
+				if flip_smoke:
+					dm.shader = SH_SMOKE_FLIP
+					dm.set_shader_parameter("light_tex", fb_smoke_l)
+					dm.set_shader_parameter("dens_tex", fb_smoke_d)
+					dm.set_shader_parameter("flip_px", Vector2(fb_smoke_d.get_width(), fb_smoke_d.get_height()) / 8.0)
+				else:
+					dm.shader = SH_PUFF
+					dm.set_shader_parameter("backlight", 0.25)
 				dm.set_shader_parameter("fade_in", 0.03)
 				dm.set_shader_parameter("fade_out", 0.55)
-				dm.set_shader_parameter("backlight", 0.25)
 				dm.set_shader_parameter("spin_rate", 0.12)
 				dm.set_shader_parameter("soft_distance", 0.5)
 				dm.render_priority = -2
 			FLAMES:
-				_proc(pm, 0.0, 1.2, 4.0, 0.2, 2.0, 0.7, 0, 0.0, 0)
+				if flip:
+					# the flipbook flame licks by itself: the sprite only drifts up a little
+					_proc(pm, 0.0, 2.4, 1.4, 0.3, 1.2, 1.2, 0, 0.0, 0)
+					dm.shader = SH_FIRE_SPRITE
+					dm.set_shader_parameter("flip_tex", fb_flame)
+					dm.set_shader_parameter("flip_px", Vector2(fb_flame.get_width(), fb_flame.get_height()) / 8.0)
+				else:
+					_proc(pm, 0.0, 1.2, 4.0, 0.2, 2.0, 0.7, 0, 0.0, 0)
+					dm.shader = SH_FLAME
 				pm.set_shader_parameter("grow_power", 0.8)
 				p.lifetime = 3.0
 				p.draw_order = GPUParticles3D.DRAW_ORDER_VIEW_DEPTH
-				dm.shader = SH_FLAME
 				dm.render_priority = 2
 			EMBERS:
 				_proc(pm, 0.4, 0.5, 3.0, 0.9, 7.0, 0.6, 0, 0.0, 1)
@@ -125,6 +146,9 @@ func setup(textures: Dictionary) -> void:
 			dm.set_shader_parameter("atlas", smoke_tex)
 		if dm.shader in [SH_PUFF, SH_FLAME]:
 			dm.set_shader_parameter("noise_tex", noise_tex)
+		if dm.shader == SH_FIRE_SPRITE:
+			var hdr: Dictionary = textures.get("fb_hdr", {})
+			dm.set_shader_parameter("flip_hdr", float(hdr.get("torch", 4.3)))
 		p.process_material = pm
 		p.draw_pass_1 = mesh
 		p.material_override = dm

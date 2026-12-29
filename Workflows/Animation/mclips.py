@@ -205,7 +205,7 @@ WALK_ARMS = {
 
 def class_arms(table):
     def f(ctx, frames):
-        row = table[ctx.cls]
+        row = table['crossbow'] if ctx.r.prop['R'].get('crossbow') and 'crossbow' in table else table[ctx.cls]
         (gR, gL), (aR, aL) = row[:2]
         bR, bL = row[2] if len(row) > 2 else (0.0, 0.0)
         sides = 'R' if ctx.two else 'RL'
@@ -289,6 +289,23 @@ def stand_loop(ctx, name, src, arms_table, width=None, out_frames=None, neutral=
 
 def idle_clip(ctx, src=IDLE_SRC, neutral=0.85):
     return stand_loop(ctx, 'Idle', src, IDLE_ARMS, width=0.13, neutral=neutral)[0]
+
+
+# second idle (another stretch of the take: slower weight shift, a different breath) so a standing regiment does not
+# breathe in lockstep; the crowd renderer gives it to every other soldier (render/crowd.gd _start_clip).  The
+# performer's left hand gestures in this window: arm gains are kept low (the weapon hands stay near their rest grip).
+IDLE2_SRC = ('137_41', 38.033, 42.267)    # find_cycle(137_41, 35.2..42.8 s, 3.6..5.2 s)
+IDLE2_ARMS = {c: ((0.25, 0.15), (0.05, 0.08)) for c in IDLE_ARMS}
+IDLE2_ARMS['bow'] = ((0.4, 0.15), (0.2, 0.05))
+# crossbow carried at the hip (crossbow.py CARRY): the heavy weapon hand barely swings, the free hand swings fully
+WALK_ARMS['crossbow'] = ((0.25, 1.0), (0.10, 1.0))
+RUN_ARMS['crossbow'] = ((0.3, 1.0), (0.12, 1.0), (0.1, 1.0))
+IDLE_ARMS['crossbow'] = ((0.2, 0.6), (0.05, 0.3))
+IDLE2_ARMS['crossbow'] = ((0.15, 0.15), (0.03, 0.08))
+
+
+def idle2_clip(ctx, src=IDLE2_SRC, neutral=0.85):
+    return stand_loop(ctx, 'Idle2', src, IDLE2_ARMS, width=0.15, neutral=neutral)[0]
 
 
 # ---------------------------------------------------------------------- work (two-handed chopping, CMU 80_71)

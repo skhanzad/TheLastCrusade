@@ -1,24 +1,32 @@
 extends CommandApi
 ## The general's-eye view: RTS camera, selection, orders, building placement, HUD,
-## pause/victory screens and the hand-over to embodiment. See ui/README.md.
+## pause/victory screens and the hand-over to embodiment.
 ## Keeps every CommandApi signature; honours --cam (fixed camera, input disabled).
+##
+## Selection is shown on the ground only (rings under the men's feet, markers.gd); the
+## crowd is never tinted. Orders (see ui/hud/help.gd for the full key map):
+##   right-click move / attack · right-drag battle line (wheel cycles the layout)
+##   Alt + right-drag paint the direction of attack (route around, then charge)
+##   Ctrl + right-drag paint a march path · Ctrl + right-click attack-move
+##   Shift queues (numbered waypoint pennants) · hold Tab for the command wheel
+##   double-click a man to take the field as him (camera swoops down into his eyes)
 
 const Style = preload("res://ui/style.gd")
 const Settings = preload("res://ui/settings.gd")
 const RtsCamera = preload("res://ui/rts_camera.gd")
 const Picking = preload("res://ui/picking.gd")
 const Markers = preload("res://ui/markers.gd")
+const Orders = preload("res://ui/orders.gd")
 const Placement = preload("res://ui/placement.gd")
 const Hud = preload("res://ui/hud/hud.gd")
 const PauseMenu = preload("res://ui/pause_menu.gd")
 const EndScreen = preload("res://ui/end_screen.gd")
 const UiProf = preload("res://ui/ui_prof.gd")
 
-const SEL_COLOR := Color(1.0, 0.86, 0.42, 1.0)
-const HOVER_COLOR := Color(1.0, 1.0, 1.0, 0.55)
-const ENEMY_HOVER := Color(1.0, 0.35, 0.25, 0.6)
-const TARGET_COLOR := Color(1.0, 0.12, 0.08, 1.0)
 const SPEEDS := [0.5, 1.0, 2.0, 4.0]
+const ATTACK_COLOR := Color(1.0, 0.34, 0.16, 0.95)
+const SWOOP_TIME := 0.6
+const ROSTER_SCRIPT := "res://ui/roster.gd"
 
 ## Every regiment ever created this battle (end screen reads it).
 var all_regiments: Array[Regiment] = []
@@ -30,10 +38,17 @@ var hover_regiment: Regiment
 var hover_building: Building
 var groups := {}                    ## int -> {"regs": Array, "workers": Array, "b": Building}
 var follow_selected := false
+var cinematic := false
 var edge_scroll := true
 var show_banners := true
+var zoom_speed := 1.0
+var invert_zoom := false
 var fixed_cam := false
 var me := 0
+## battle-line brush layout (index into Orders.LAYOUTS); the wheel cycles it while dragging
+var line_layout := 0
+## last orders given through the gestures (tests read these)
+var last_gesture := {}
 
 var _lmb_down := false
 var _lmb_start := Vector2.ZERO
@@ -43,16 +58,23 @@ var _rmb_down := false
 var _rmb_start := Vector2.ZERO
 var _rmb_ground := Vector3.INF
 var _rmb_double := false
+var _rmb_mode := &"line"            ## &"line" | &"attack" (Alt) | &"path" (Ctrl)
+var _rmb_ctrl := false
 var _rdrag := false
 var _rdrag_end := Vector3.INF
+var _attack_foe: Regiment           ## Alt-drag that started on an enemy
+var _stroke := PackedVector3Array() ## Ctrl-drag raw stroke
 var _ghost_t := 0.0
 var _mmb_down := false
 var _hover_t := 0.0
 var _sel_t := 0.0
+var _viz_t := 0.0
+var _ring_sig := -1
 var _loose: Array[Soldier] = []     ## soldiers spawned without a regiment (workers, civilians)
 var _loose_t := 0.0
-var _highlit := {}                  ## Regiment -> Color currently sent to the crowd
-var _flash := {}                    ## Regiment -> seconds left of the red target flash
+var _flash := {}                    ## Regiment -> seconds left of the red target rings
+var _hover_rings: Regiment
+var _hover_enemy := false
 var _disband_armed := -10.0
 var _reenable_frame := -100
 var _last_group := -1
@@ -63,7 +85,9 @@ var _last_hit_scan := -10.0
 var _last_alert := -100.0
 var _pause_menu: Control
 var _end_screen: Control
+var _roster: Node
 var _embodied: Soldier
+var _swoop := {}
 var _test_t := -1.0
 ## Test override for the cursor position (canvas coordinates); INF = real mouse.
 var test_mouse := Vector2.INF
@@ -127,8 +151,11 @@ func start() -> void:
 func reload_settings() -> void:
 	edge_scroll = bool(Settings.get_value("game", "edge_scroll", true)) and not Game.args.has("shot")
 	show_banners = bool(Settings.get_value("game", "banners", true))
+	zoom_speed = float(Settings.get_value("game", "zoom_speed", 1.0))
+	invert_zoom = bool(Settings.get_value("game", "invert_zoom", false))
 	if rig:
 		rig.speed_mult = float(Settings.get_value("game", "camera_speed", 1.0))
+		rig.zoom_to_cursor = bool(Settings.get_value("game", "zoom_to_cursor", true))
 	if hud and hud.is_inside_tree():
 		hud.set_banners_visible(show_banners)
 
@@ -161,6 +188,8 @@ func _on_battle_started(_s: BattleSetup) -> void:
 		rig.update(0.0)
 	Settings.apply_graphics(get_viewport())
 	Settings.apply_audio()
+	markers.bind_terrain()
+	markers.set_ring_colors(ring_color(me), Color(0.96, 0.94, 0.88, 0.9), ring_color(_enemy_faction()))
 	hud.on_battle_started()
 	if Game.args.has("ui-test-select"):
 		_test_t = float(Game.arg("ui-test-select", "1"))
@@ -172,6 +201,13 @@ func _on_battle_started(_s: BattleSetup) -> void:
 			var n: Node = T.new()
 			n.set("cmd", self)
 			add_child(n)
+
+
+func _enemy_faction() -> int:
+	for f in Game.factions:
+		if Game.enemies(f.id, me):
+			return f.id
+	return -1
 
 
 # =============================================================================
@@ -235,10 +271,12 @@ func set_selection(regs: Array, workers: Array, b: Building = null, add := false
 		selected_building = b
 	elif not regs.is_empty() or not workers.is_empty():
 		selected_building = null
-	_refresh_highlights()
 	_rebuild_rings()
+	_viz_t = 0.0
 	follow_selected = false
+	cinematic = false
 	rig.follow = Callable()
+	rig.orbit_speed = 0.0
 	Game.selection_changed.emit()
 	if hud:
 		hud.on_selection_changed()
@@ -248,7 +286,6 @@ func deselect(r: Regiment) -> void:
 	if r in selected:
 		selected.erase(r)
 		r.selected = false
-		_refresh_highlights()
 		_rebuild_rings()
 		Game.selection_changed.emit()
 		if hud:
@@ -268,12 +305,23 @@ func marker_color() -> Color:
 	return Color.from_hsv(c.h, clampf(c.s * 0.85, 0.0, 1.0), clampf(c.v * 1.35 + 0.15, 0.0, 1.0))
 
 
+## Ground-ring colour of a faction: its banner colour, lifted so it reads on grass and sand.
+func ring_color(faction_id: int) -> Color:
+	var f := Game.faction(faction_id)
+	if f == null:
+		return Color(1.0, 0.3, 0.2)
+	var c := f.color
+	return Color.from_hsv(c.h, clampf(c.s * 0.9 + 0.05, 0.0, 1.0), 1.0)
+
+
 func player_color() -> Color:
 	var f := Game.player()
 	return f.color if f else Color.WHITE
 
 
 func _rebuild_rings() -> void:
+	if markers == null:
+		return
 	var list: Array[Soldier] = []
 	for r in selected:
 		for s in r.soldiers:
@@ -282,27 +330,31 @@ func _rebuild_rings() -> void:
 	for w in selected_workers:
 		if w.alive:
 			list.append(w)
-	var c := marker_color()
-	markers.set_selection(list, c)
+	markers.set_selection(list, ring_color(me))
+	_ring_sig = list.size()
 
 
+## Hover rings (fainter) and the red rings of regiments just ordered to be attacked.
 func _refresh_highlights() -> void:
-	var want := {}
-	if _embodied == null:   # first-person view: no RTS tints on the men around you
-		for r in selected:
-			want[r] = SEL_COLOR
-		if hover_regiment and not want.has(hover_regiment):
-			want[hover_regiment] = HOVER_COLOR if hover_regiment.faction == me else ENEMY_HOVER
-		for r in _flash:
-			want[r] = TARGET_COLOR
-	for r in _highlit.keys():
-		if not want.has(r):
-			Game.crowd.set_regiment_highlight(r, Color.TRANSPARENT)
-			_highlit.erase(r)
-	for r in want:
-		if _highlit.get(r, Color.TRANSPARENT) != want[r]:
-			Game.crowd.set_regiment_highlight(r, want[r])
-			_highlit[r] = want[r]
+	if markers == null:
+		return
+	var hr: Regiment = hover_regiment if _embodied == null and not (hover_regiment in selected) else null
+	if hr != _hover_rings:
+		_hover_rings = hr
+		_hover_enemy = hr != null and Game.enemies(hr.faction, me)
+		markers.set_hover(hr.alive_soldiers() if hr else ([] as Array[Soldier]), _hover_enemy)
+	var tl: Array[Soldier] = []
+	for r in _flash:
+		tl.append_array((r as Regiment).alive_soldiers())
+	markers.set_targets(tl)
+
+
+## Red dashed rings under a regiment for a moment (it was just ordered to be attacked).
+func flash_target(r: Regiment) -> void:
+	if r == null:
+		return
+	_flash[r] = 1.6
+	_refresh_highlights()
 
 
 func _prune_selection() -> void:
@@ -320,10 +372,17 @@ func _prune_selection() -> void:
 		selected_building = null
 		changed = true
 	if changed:
-		_refresh_highlights()
+		_rebuild_rings()
 		Game.selection_changed.emit()
 		hud.on_selection_changed()
-	_rebuild_rings()
+	elif _ring_sig > 64 and markers.selection_ring_count() > 0:
+		# compact the ring list once a quarter of the marked men have fallen
+		var alive := 0
+		for r in selected:
+			alive += r.alive_count()
+		alive += selected_workers.size()
+		if alive < _ring_sig * 3 / 4:
+			_rebuild_rings()
 
 
 func my_regiments() -> Array[Regiment]:
@@ -379,6 +438,18 @@ func focus_regiment(r: Regiment) -> void:
 		focus(r.center, clampf(rig.height_target, 25.0, 90.0))
 
 
+## Select a regiment and keep the camera on it (double-click its card).
+func follow_regiment(r: Regiment) -> void:
+	if r == null or r.alive_count() == 0:
+		return
+	set_selection([r], [], null, false)
+	focus(r.center, clampf(rig.height_target, 25.0, 70.0))
+	follow_selected = true
+	rig.follow = func() -> Vector3:
+		return r.center if r.alive_count() > 0 else Vector3.INF
+	hud.toast("Following %s" % r.name)
+
+
 func focus_selection() -> void:
 	var c := selection_center()
 	if c != Vector3.INF:
@@ -419,7 +490,9 @@ func _process(delta: float) -> void:
 func _tick(delta: float) -> void:
 	if camera == null:
 		return
-	if enabled and not fixed_cam:
+	if not _swoop.is_empty():
+		_swoop_step(delta)
+	elif enabled and not fixed_cam:
 		_camera_input(delta)
 		rig.update(delta)
 		_focus = rig.focus
@@ -438,10 +511,14 @@ func _tick(delta: float) -> void:
 	if _sel_t <= 0.0:
 		_sel_t = 0.3
 		_prune_selection()
-	for r in _flash.keys():
-		_flash[r] -= delta
-		if _flash[r] <= 0.0:
-			_flash.erase(r)
+	if not _flash.is_empty():
+		var expired := false
+		for r in _flash.keys():
+			_flash[r] -= delta
+			if _flash[r] <= 0.0:
+				_flash.erase(r)
+				expired = true
+		if expired:
 			_refresh_highlights()
 	if not enabled:
 		return
@@ -453,10 +530,17 @@ func _tick(delta: float) -> void:
 		_ghost_t -= delta
 		if _ghost_t <= 0.0:
 			_ghost_t = 0.033
-			_update_drag_ghosts()
+			_update_drag_preview()
+	else:
+		_viz_t -= delta
+		if _viz_t <= 0.0:
+			_viz_t = 0.1
+			_update_order_viz()
+	if hud.wheel.is_open():
+		hud.wheel.point(mouse_pos())
 	if placement.active:
 		placement.on_mouse(mouse_pos())
-	markers.set_building(selected_building, hover_building if not placement.active else null, player_color().lightened(0.3))
+	markers.set_building(selected_building, hover_building if not placement.active else null, ring_color(me) if selected_building == null or selected_building.faction == me else ring_color(selected_building.faction))
 	if _test_t >= 0.0 and Game.time >= _test_t:
 		_test_t = -1.0
 		var regs := my_regiments()
@@ -474,7 +558,7 @@ func _camera_input(delta: float) -> void:
 		if Input.is_action_pressed(&"rts_pan_right"): mv.x += 1.0
 		if Input.is_action_pressed(&"rts_pan_up"): mv.y += 1.0
 		if Input.is_action_pressed(&"rts_pan_down"): mv.y -= 1.0
-	if edge_scroll and not _mmb_down and not _box and DisplayServer.window_is_focused():
+	if edge_scroll and not _mmb_down and not _box and not _rdrag and DisplayServer.window_is_focused() and not hud.wheel.is_open():
 		var mp := mouse_pos()
 		var sz := get_viewport().get_visible_rect().size
 		if Rect2(Vector2.ZERO, sz).grow(1.0).has_point(mp):
@@ -482,14 +566,17 @@ func _camera_input(delta: float) -> void:
 			elif mp.x >= sz.x - 4.0: mv.x += 1.0
 			if mp.y <= 3.0: mv.y += 1.0
 			elif mp.y >= sz.y - 4.0: mv.y -= 1.0
-	if mv != Vector2.ZERO and follow_selected:
+	if mv != Vector2.ZERO and (follow_selected or cinematic):
 		follow_selected = false
+		cinematic = false
 		rig.follow = Callable()
 	rig.pan(mv.limit_length(1.0), delta, Input.is_key_pressed(KEY_SHIFT))
 	var rot := 0.0
 	if not ctrl and not focus_ui:
 		if Input.is_action_pressed(&"rts_rot_left"): rot += 1.0
 		if Input.is_action_pressed(&"rts_rot_right"): rot -= 1.0
+	if rot != 0.0:
+		cinematic = false
 	rig.rotate(rot, delta)
 
 
@@ -498,7 +585,7 @@ func _update_hover() -> void:
 	var over_ui := get_viewport().gui_get_hovered_control() != null
 	var hr: Regiment = null
 	var hb: Building = null
-	if not over_ui and not _box and not placement.active:
+	if not over_ui and not _box and not placement.active and not hud.wheel.is_open():
 		hr = Picking.pick_regiment(camera, mp, Picking.ANY)
 		if hr == null:
 			hb = Picking.pick_building(camera, mp, _ground(mp))
@@ -507,9 +594,62 @@ func _update_hover() -> void:
 		_refresh_highlights()
 	hover_building = hb
 	_update_cursor()
+	_update_contact_preview()
 	if _box:
 		var rect := Rect2(_lmb_start, Vector2.ZERO).expand(mp).abs()
 		hud.set_box(rect, Picking.regiments_in_rect(camera, rect, Picking.OWN).size())
+
+
+## Faint charge arrows and a contact marker while an enemy is under the cursor.
+func _update_contact_preview() -> void:
+	var lines := markers.hover_lines
+	var foe := hover_regiment
+	var regs: Array[Regiment] = []
+	if foe and not _rdrag and not _box:
+		# regiments already sent against this enemy keep their own arrows (order viz)
+		for r in alive_selected():
+			if not _committed_against(r, foe):
+				regs.append(r)
+	if foe == null or not Game.enemies(foe.faction, me) or regs.is_empty() or _rdrag or _box:
+		if lines.n > 0:
+			lines.clear()
+			hud.overlay.contacts.clear()
+		return
+	lines.begin()
+	var w := _line_w()
+	var fr := Orders.radius_of(foe)
+	var c := Vector3.ZERO
+	var slow := 99.0
+	for i in mini(regs.size(), 16):
+		var r := regs[i]
+		var to := Orders.flat(foe.center - r.center)
+		var d := to.length()
+		if d < 1.0:
+			continue
+		var dir := to / d
+		var tip := foe.center - dir * minf(fr * 0.8, d * 0.5)
+		lines.add(PackedVector3Array([r.center + dir * minf(Orders.radius_of(r) * 0.6, d * 0.3), tip]), w * 1.2, Color(ATTACK_COLOR, 0.7), Markers.L_CHARGE, minf(6.0 + w * 2.0, d * 0.3), w * 3.0)
+		c += r.center
+		slow = minf(slow, float(r.def().get("run", 3.5)))
+	lines.commit()
+	c /= maxf(1.0, mini(regs.size(), 16))
+	var approach := Orders.flat(foe.center - c)
+	var dist := maxf(0.0, approach.length() - fr)
+	hud.overlay.contacts = [{"pos": foe.center, "text": Orders.side_name(foe, approach.normalized()) if approach.length() > 1.0 else "",
+		"sub": "%s · ≈ %d s" % [foe.name, int(dist / maxf(0.5, slow))]}]
+
+
+func _committed_against(r: Regiment, foe: Regiment) -> bool:
+	if r.order_regiment == foe and (r.order == Regiment.Order.ATTACK or r.order == Regiment.Order.CHARGE):
+		return true
+	for e in r.queued_orders:
+		if e.get("regiment") == foe:
+			return true
+	return false
+
+
+func _line_w() -> float:
+	return clampf(rig.height * 0.011, 0.55, 5.0)
 
 
 func _update_cursor() -> void:
@@ -549,6 +689,89 @@ func on_screen(p: Vector3) -> bool:
 
 
 # =============================================================================
+# Standing orders of the selection: routes, queued waypoints, attack arrows
+# =============================================================================
+func _update_order_viz() -> void:
+	var lines := markers.paths
+	var ov = hud.overlay
+	lines.begin()
+	ov.flags.clear()
+	var regs := alive_selected()
+	if regs.is_empty() or _embodied != null:
+		lines.commit()
+		return
+	var w := _line_w()
+	var col := ring_color(me)
+	var shown := 0
+	for r in regs:
+		if shown >= 24:
+			break
+		shown += 1
+		var from := r.center
+		var n := 0
+		var vias: Array = r.user.get("ui.vias", [])
+		match r.order:
+			Regiment.Order.MOVE, Regiment.Order.GARRISON:
+				var dest := r.order_pos
+				if Orders.flat(dest - from).length() > 4.0:
+					var pts := PackedVector3Array([from])
+					var via := _via_for(vias, dest)
+					if via.size() > 0:
+						pts.append_array(via)
+					elif r.path.size() > 0 and r.path_i < r.path.size():
+						for i in range(r.path_i, r.path.size()):
+							pts.append(r.path[i])
+					pts.append(dest)
+					lines.add(pts, w, Color(col, 0.9), Markers.L_MOVE)
+					n += 1
+					ov.flags.append({"pos": dest, "n": n if not r.queued_orders.is_empty() else 0, "color": col})
+				from = dest
+			Regiment.Order.ATTACK, Regiment.Order.CHARGE, Regiment.Order.FIRE_AT:
+				var tgt := r.order_regiment
+				if tgt and tgt.alive_count() > 0:
+					from = _attack_arrow(lines, r, from, tgt.center, Orders.radius_of(tgt), w)
+				elif r.order_building and r.order_building.alive:
+					from = _attack_arrow(lines, r, from, r.order_building.closest_point(from), 0.0, w)
+		for e: Dictionary in r.queued_orders:
+			n += 1
+			var o: int = e.order
+			if o == Regiment.Order.MOVE or o == Regiment.Order.GARRISON:
+				var p: Vector3 = e.pos
+				var pts := PackedVector3Array([from])
+				pts.append_array(_via_for(vias, p))
+				pts.append(p)
+				lines.add(pts, w * 0.8, Color(col, 0.8), Markers.L_QUEUE)
+				ov.flags.append({"pos": p, "n": n, "color": col})
+				from = p
+			elif o == Regiment.Order.ATTACK or o == Regiment.Order.CHARGE:
+				var t: Regiment = e.regiment
+				var b: Building = e.building
+				if t and t.alive_count() > 0:
+					from = _attack_arrow(lines, r, from, t.center, Orders.radius_of(t), w)
+				elif b and b.alive:
+					from = _attack_arrow(lines, r, from, b.closest_point(from), 0.0, w)
+	lines.commit()
+
+
+func _via_for(vias: Array, dest: Vector3) -> PackedVector3Array:
+	for e: Dictionary in vias:
+		if (e.pos as Vector3).is_equal_approx(dest):
+			return e.pts
+	return PackedVector3Array()
+
+
+func _attack_arrow(lines: Markers.Lines, _r: Regiment, from: Vector3, target: Vector3, target_r: float, w: float) -> Vector3:
+	var to := Orders.flat(target - from)
+	var d := to.length()
+	if d < 3.0:
+		return from
+	var dir := to / d
+	var tip := target - dir * minf(target_r * 0.7, d * 0.5)
+	lines.add(PackedVector3Array([from, tip]), w * 1.6, ATTACK_COLOR, Markers.L_ATTACK, minf(5.0 + w * 3.0, d * 0.35), w * 4.2)
+	return tip
+
+
+# =============================================================================
 # Input
 # =============================================================================
 func _setup_input() -> void:
@@ -560,8 +783,11 @@ func _setup_input() -> void:
 		&"rts_loose": [KEY_L], &"rts_disband": [KEY_DELETE], &"rts_embody": [KEY_B],
 		&"rts_home": [KEY_HOME], &"rts_idle_worker": [KEY_PERIOD], &"rts_rotate_ccw": [KEY_COMMA],
 		&"rts_pause": [KEY_SPACE, KEY_P], &"rts_menu": [KEY_ESCAPE], &"rts_help": [KEY_F1],
-		&"rts_banners": [KEY_F2], &"rts_follow": [KEY_T],
+		&"rts_roster": [KEY_F2], &"rts_banners": [KEY_F3], &"rts_follow": [KEY_T],
 		&"rts_speed_up": [KEY_EQUAL, KEY_KP_ADD], &"rts_speed_down": [KEY_MINUS, KEY_KP_SUBTRACT],
+		&"rts_wheel": [KEY_TAB], &"rts_cinematic": [KEY_O],
+		&"rts_form_line": [KEY_Z], &"rts_form_column": [KEY_X], &"rts_form_wedge": [KEY_V],
+		&"rts_stance": [KEY_K],
 	}
 	for a: StringName in keys:
 		if not InputMap.has_action(a):
@@ -575,12 +801,48 @@ func _setup_input() -> void:
 
 func _input(e: InputEvent) -> void:
 	# drags keep tracking over HUD controls
-	if not enabled:
+	if not enabled or hud == null or camera == null or not _swoop.is_empty():
+		return
+	if e is InputEventKey and not e.pressed and (e as InputEventKey).physical_keycode == KEY_TAB:
+		if hud.wheel.is_open():
+			_wheel_release()
+			get_viewport().set_input_as_handled()
+		return
+	if e is InputEventMouseButton:
+		var wb := e as InputEventMouseButton
+		if wb.button_index == MOUSE_BUTTON_WHEEL_UP or wb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if not fixed_cam and Engine.get_process_frames() - _reenable_frame > 1:
+				var c := get_viewport().gui_get_hovered_control()
+				if c == null or not _gui_wants_wheel(c):
+					if wb.pressed:
+						_wheel_event(wb)
+					get_viewport().set_input_as_handled()
+			return
+	elif e is InputEventMagnifyGesture:
+		var mg := e as InputEventMagnifyGesture
+		if mg.factor > 0.0 and not fixed_cam:
+			wheel_zoom(log(mg.factor) / -log(RtsCamera.NOTCH), _zoom_point(mg.position))
+			get_viewport().set_input_as_handled()
+		return
+	elif e is InputEventPanGesture:
+		var pg := e as InputEventPanGesture
+		var c2 := get_viewport().gui_get_hovered_control()
+		if not fixed_cam and (c2 == null or not _gui_wants_wheel(c2)):
+			# two-finger swipe: vertical zooms, sideways turns the view
+			if absf(pg.delta.y) > 0.0:
+				wheel_zoom(-pg.delta.y * 0.12, _zoom_point(pg.position))
+			if absf(pg.delta.x) > 0.0:
+				rig.yaw -= pg.delta.x * 0.012
+			get_viewport().set_input_as_handled()
 		return
 	if e is InputEventMouseMotion:
 		var mm := e as InputEventMouseMotion
+		if hud.wheel.is_open():
+			hud.wheel.point(mm.position)
+			return
 		if _mmb_down:
 			rig.orbit(mm.relative)
+			cinematic = false
 		if _lmb_down and not _box and not placement.active and mm.position.distance_to(_lmb_start) > 8.0:
 			_box = true
 		if _box:
@@ -588,6 +850,10 @@ func _input(e: InputEvent) -> void:
 		if _rmb_down and not _rdrag and not alive_selected().is_empty() and mm.position.distance_to(_rmb_start) > 14.0 and _rmb_ground != Vector3.INF:
 			_rdrag = true
 			_ghost_t = 0.0
+			markers.paths.clear()
+			hud.overlay.flags.clear()
+		if _rdrag and _rmb_mode == &"path":
+			_stroke_add(_ground(mm.position))
 	elif e is InputEventMouseButton and not e.pressed:
 		var mb := e as InputEventMouseButton
 		match mb.button_index:
@@ -605,6 +871,8 @@ func _input(e: InputEvent) -> void:
 					_rmb_down = false
 					if _rdrag:
 						_finish_drag(mb)
+					elif _rmb_ctrl:
+						attack_move(_ground(mb.position), mb.shift_pressed)
 					else:
 						_order_click(mb.position, _rmb_double, mb.shift_pressed)
 			MOUSE_BUTTON_MIDDLE:
@@ -612,7 +880,7 @@ func _input(e: InputEvent) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if not enabled or camera == null:
+	if not enabled or camera == null or hud == null or not _swoop.is_empty():
 		return
 	if Engine.get_process_frames() - _reenable_frame <= 1:
 		return   # the key that released the avatar must not open menus here
@@ -625,17 +893,22 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _mouse_press(mb: InputEventMouseButton) -> void:
+	if hud.wheel.is_open():
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			hud.wheel.point(mb.position)
+			_wheel_release()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT:
+			hud.wheel.close()
+		get_viewport().set_input_as_handled()
+		return
 	match mb.button_index:
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-			var dir := 1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
-			if placement.active and not mb.ctrl_pressed:
-				placement.rotate_step(dir)
-			else:
-				rig.zoom(dir * maxf(1.0, mb.factor), _ground(mb.position))
-			get_viewport().set_input_as_handled()
+			if _wheel_event(mb):
+				get_viewport().set_input_as_handled()
 		MOUSE_BUTTON_MIDDLE:
 			_mmb_down = true
 			rig.follow = Callable()
+			cinematic = false
 		MOUSE_BUTTON_LEFT:
 			if placement.active:
 				placement.on_lmb_press(mb.position, mb.shift_pressed)
@@ -652,7 +925,62 @@ func _mouse_press(mb: InputEventMouseButton) -> void:
 			_rmb_start = mb.position
 			_rmb_double = mb.double_click
 			_rmb_ground = _ground(mb.position)
+			_rmb_ctrl = mb.ctrl_pressed
 			_rdrag = false
+			_rmb_mode = &"attack" if mb.alt_pressed else (&"path" if mb.ctrl_pressed else &"line")
+			_attack_foe = null
+			_stroke = PackedVector3Array()
+			if _rmb_mode == &"attack":
+				_attack_foe = Picking.pick_regiment(camera, mb.position, Picking.ENEMY)
+			elif _rmb_mode == &"path" and _rmb_ground != Vector3.INF:
+				_stroke.append(_rmb_ground)
+
+
+## Wheel notch (or touchpad fraction): line layout while right-dragging, building rotation
+## while placing, otherwise zoom. Returns true when used.
+func _wheel_event(mb: InputEventMouseButton) -> bool:
+	if hud.wheel.is_open():
+		return true
+	var dir := 1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+	if _rdrag and _rmb_mode == &"line":
+		cycle_layout(1 if dir < 0.0 else -1)
+	elif placement.active and not mb.ctrl_pressed:
+		placement.rotate_step(dir)
+	else:
+		# factor: high-precision wheels and touchpads send fractions of a notch (0 = unknown)
+		var steps := mb.factor if mb.factor > 0.0 else 1.0
+		wheel_zoom(dir * minf(steps, 4.0), _zoom_point(mb.position))
+	return true
+
+
+## Zoom by `steps` notches (> 0 in), applying the player's speed and invert settings.
+func wheel_zoom(steps: float, screen := Vector2.INF) -> void:
+	if rig == null:
+		return
+	rig.zoom(steps * zoom_speed * (-1.0 if invert_zoom else 1.0), screen)
+
+
+## Where a zoom is anchored: the cursor over the world (or a floating banner); over the
+## minimap and the panels it zooms about the screen centre.
+func _zoom_point(p: Vector2) -> Vector2:
+	var c := get_viewport().gui_get_hovered_control()
+	if c == null or c == hud.banners or hud.banners.is_ancestor_of(c) or c == hud.overlay:
+		return p
+	return Vector2.INF
+
+
+## HUD controls that scroll with the wheel keep it; everything else lets the world zoom.
+func _gui_wants_wheel(c: Control) -> bool:
+	if is_instance_valid(_pause_menu) or (is_instance_valid(_end_screen) and _end_screen.visible):
+		return true   # menus own the wheel while open
+	var n: Node = c
+	while n != null and n != hud:
+		if n is ScrollContainer or n is Range or n is ItemList or n is Tree or n is TextEdit or n is OptionButton or n is PopupMenu:
+			return true
+		if n == hud.help:
+			return true
+		n = n.get_parent()
+	return false
 
 
 func _key(k: InputEventKey) -> void:
@@ -664,6 +992,9 @@ func _key(k: InputEventKey) -> void:
 	if k.ctrl_pressed and code == KEY_A:
 		select_all_military()
 		return
+	if k.ctrl_pressed and code == KEY_F:
+		toggle_fire_arrows()
+		return
 	if placement.active:
 		if k.is_action(&"rts_menu"):
 			placement.cancel()
@@ -673,17 +1004,27 @@ func _key(k: InputEventKey) -> void:
 			placement.rotate_step(1.0)
 		return
 	if k.is_action(&"rts_menu"):
-		if hud.help_visible():
+		if hud.wheel.is_open():
+			hud.wheel.close()
+		elif hud.help_visible():
 			hud.show_help(false)
+		elif _roster_open():
+			toggle_roster()
 		elif _box or _rdrag:
 			_cancel_drags()
 		else:
 			open_pause_menu()
+	elif k.is_action(&"rts_wheel"):
+		open_wheel()
+		get_viewport().set_input_as_handled()
 	elif k.is_action(&"rts_help"):
 		hud.show_help(not hud.help_visible())
+	elif k.is_action(&"rts_roster"):
+		toggle_roster()
 	elif k.is_action(&"rts_banners"):
 		show_banners = not show_banners
 		hud.set_banners_visible(show_banners)
+		hud.toast("Banners shown" if show_banners else "Banners hidden")
 	elif k.is_action(&"rts_pause"):
 		toggle_pause()
 	elif k.is_action(&"rts_speed_up"):
@@ -699,7 +1040,15 @@ func _key(k: InputEventKey) -> void:
 	elif k.is_action(&"rts_guard"):
 		toggle_guard()
 	elif k.is_action(&"rts_loose"):
-		toggle_loose()
+		set_formation(&"loose")
+	elif k.is_action(&"rts_form_line"):
+		set_formation(&"line")
+	elif k.is_action(&"rts_form_column"):
+		set_formation(&"column")
+	elif k.is_action(&"rts_form_wedge"):
+		set_formation(&"wedge")
+	elif k.is_action(&"rts_stance"):
+		cycle_stance()
 	elif k.is_action(&"rts_disband"):
 		disband()
 	elif k.is_action(&"rts_embody"):
@@ -712,6 +1061,8 @@ func _key(k: InputEventKey) -> void:
 		next_idle_worker()
 	elif k.is_action(&"rts_follow"):
 		toggle_follow()
+	elif k.is_action(&"rts_cinematic"):
+		toggle_cinematic()
 
 
 func _cancel_drags() -> void:
@@ -720,10 +1071,14 @@ func _cancel_drags() -> void:
 	_rdrag = false
 	_rmb_down = false
 	_mmb_down = false
+	_stroke = PackedVector3Array()
 	if hud:
 		hud.set_box(Rect2(), -1)
+		hud.overlay.hint = ""
+		hud.overlay.contacts.clear()
 	if markers:
 		markers.hide_ghosts()
+		markers.drag.clear()
 
 
 func _click_select(mb: InputEventMouseButton) -> void:
@@ -731,9 +1086,18 @@ func _click_select(mb: InputEventMouseButton) -> void:
 	var add := mb.shift_pressed
 	var r := Picking.pick_regiment(camera, p, Picking.OWN)
 	if r:
+		if _lmb_double and not mb.alt_pressed:
+			# double-click a man: take the field as him
+			var s := Picking.pick_soldier(camera, p, r.soldiers)
+			if s == null:
+				s = r.leader if r.leader and r.leader.alive else _nearest_alive(r, _ground(p))
+			if s:
+				set_selection([r], [], null, false)
+				embody_soldier(s)
+				return
 		if mb.ctrl_pressed and r in selected:
 			deselect(r)
-		elif _lmb_double:
+		elif mb.alt_pressed:
 			select_type_on_screen(r, add)
 		else:
 			set_selection([r], [], null, add)
@@ -741,7 +1105,11 @@ func _click_select(mb: InputEventMouseButton) -> void:
 		return
 	var w := Picking.pick_soldier(camera, p, my_workers())
 	if w:
-		if _lmb_double:
+		if _lmb_double and not mb.alt_pressed:
+			set_selection([], [w], null, false)
+			embody_soldier(w)
+			return
+		if mb.alt_pressed:
 			var vis := get_viewport().get_visible_rect()
 			set_selection([], Picking.soldiers_in_rect(camera, vis, my_workers()), null, add)
 		else:
@@ -754,6 +1122,18 @@ func _click_select(mb: InputEventMouseButton) -> void:
 		return
 	if not add:
 		clear_selection()
+
+
+func _nearest_alive(r: Regiment, p: Vector3) -> Soldier:
+	var best: Soldier = null
+	var bd := INF
+	for s in r.soldiers:
+		if s.alive and s.visible:
+			var d := s.pos.distance_squared_to(p) if p != Vector3.INF else 0.0
+			if d < bd:
+				bd = d
+				best = s
+	return best
 
 
 func _finish_box(mb: InputEventMouseButton) -> void:
@@ -815,16 +1195,17 @@ func _order_click(screen: Vector2, run: bool, append: bool) -> void:
 	var foe := Picking.pick_regiment(camera, screen, Picking.ENEMY)
 	if foe:
 		if regs:
+			_clear_vias(regs, append)
 			Game.sim.order_attack(regs, foe, true, append)
-			markers.mark_target(foe)
-			_flash[foe] = 1.2
-			_refresh_highlights()
+			flash_target(foe)
 			_voice(&"attack")
+			last_gesture = {"kind": &"attack", "foe": foe}
 		return
 	var b := Picking.pick_building(camera, screen, p)
 	if b:
 		if Game.enemies(b.faction, me):
 			if regs:
+				_clear_vias(regs, append)
 				Game.sim.order_attack_building(regs, b, append)
 				_voice(&"attack")
 			return
@@ -902,16 +1283,42 @@ func _run_mode(regs: Array) -> bool:
 	return not regs.is_empty()
 
 
+func _clear_vias(regs: Array, append: bool) -> void:
+	if append:
+		return
+	for r: Regiment in regs:
+		r.user.erase("ui.vias")
+
+
+## One regiment's move, keeping its width exactly (the sim scales files by width / natural
+## width, so pass the natural width) and attaching painted waypoints when there are any.
+func _issue_move(r: Regiment, pos: Vector3, yaw: float, files: int, run: bool, append: bool, route := PackedVector3Array()) -> void:
+	if not append:
+		r.user.erase("ui.vias")
+	files = clampi(files, 1, maxi(1, r.alive_count()))
+	r.files = files
+	Game.sim.order_move([r], pos, yaw, files * r.spacing + 3.0, run, append)
+	if route.size() > 0:
+		var dest := r.order_pos
+		if append and not r.queued_orders.is_empty():
+			dest = (r.queued_orders.back() as Dictionary).pos
+		var vias: Array = r.user.get("ui.vias", [])
+		vias.append({"pos": dest, "pts": route})
+		r.user["ui.vias"] = vias
+
+
 ## Plain right-click: the group keeps its relative layout and turns to face the move.
 func _order_move(regs: Array[Regiment], p: Vector3, run: bool, append: bool) -> void:
 	var plans := move_plans(regs, p)
 	run = run or _run_mode(regs)
 	for pl in plans:
 		var r: Regiment = pl.reg
-		Game.sim.order_move([r], pl.pos, pl.yaw, pl.files * r.spacing, run, append)
+		_issue_move(r, pl.pos, pl.yaw, pl.files, run, append)
 	markers.show_ghosts(plans)
 	markers.fade_ghosts()
 	_voice(&"move")
+	_viz_t = 0.0
+	last_gesture = {"kind": &"move", "plans": plans}
 
 
 func move_plans(regs: Array[Regiment], p: Vector3) -> Array:
@@ -928,7 +1335,7 @@ func move_plans(regs: Array[Regiment], p: Vector3) -> Array:
 	to.y = 0.0
 	var new_yaw := old_yaw if to.length() < 10.0 else atan2(to.x, to.z)
 	var rot := Basis(Vector3.UP, new_yaw) * Basis(Vector3.UP, -old_yaw)
-	var col := marker_color()
+	var col := ring_color(me)
 	var plans := []
 	for r in regs:
 		var rel := r.center - c
@@ -936,58 +1343,128 @@ func move_plans(regs: Array[Regiment], p: Vector3) -> Array:
 		if regs.size() == 1:
 			rel = Vector3.ZERO
 		var dest := Game.terrain.ground(Game.terrain.clamp_to_map(p + rot * rel, 8.0))
-		var n := r.alive_count()
-		plans.append({"reg": r, "pos": dest, "yaw": new_yaw, "files": clampi(r.files, 1, maxi(1, n)), "count": n,
-			"spacing": r.spacing, "rank_spacing": r.rank_spacing, "color": col})
+		plans.append(Orders.plan(r, dest, new_yaw, r.files, col))
 	return plans
 
 
 ## Right-drag line a->b: regiments spread along the line, facing perpendicular to it
 ## (dragging left-to-right on screen makes them face away from the camera).
 func line_plans(regs: Array[Regiment], a: Vector3, b: Vector3) -> Array:
-	var d := b - a
-	d.y = 0.0
-	var length := d.length()
-	if length < 0.5:
-		return []
-	var dir := d / length
-	var yaw := atan2(dir.z, -dir.x)
-	var sorted := regs.duplicate()
-	sorted.sort_custom(func(x: Regiment, y: Regiment) -> bool: return (x.center - a).dot(dir) < (y.center - a).dot(dir))
-	var gap := 3.0
-	var weights := []
-	var wsum := 0.0
-	for r: Regiment in sorted:
-		var w := maxf(1.0, r.alive_count()) * r.spacing
-		weights.append(w)
-		wsum += w
-	var avail := maxf(length - gap * (sorted.size() - 1), 1.0)
-	var x := 0.0
-	var col := marker_color()
-	var plans := []
-	for i in sorted.size():
-		var r: Regiment = sorted[i]
-		var n := maxi(1, r.alive_count())
-		var share: float = avail * weights[i] / wsum
-		var min_files := mini(n, 2 if r.role() == &"cavalry" else 3)
-		var files := clampi(int(round(share / r.spacing)), min_files, n)
-		var pos := a + dir * (x + share * 0.5)
-		x += share + gap
-		pos = Game.terrain.ground(Game.terrain.clamp_to_map(pos, 8.0))
-		plans.append({"reg": r, "pos": pos, "yaw": yaw, "files": files, "count": n,
-			"spacing": r.spacing, "rank_spacing": r.rank_spacing, "color": col})
-	return plans
+	return Orders.line_plans(regs, a, b, line_layout, ring_color(me))
 
 
-func _update_drag_ghosts() -> void:
+func cycle_layout(step := 1) -> void:
+	line_layout = posmod(line_layout + step, Orders.LAYOUTS.size())
+	_ghost_t = 0.0
+	Game.audio.play_ui(&"ui_click", -8.0)
+
+
+func _stroke_add(p: Vector3) -> void:
+	if p == Vector3.INF:
+		return
+	if _stroke.is_empty() or Orders.flat(p - _stroke[_stroke.size() - 1]).length() >= 2.5:
+		if _stroke.size() < 600:
+			_stroke.append(p)
+
+
+## Alt-drag: which enemy, from which side. Returns [foe, approach, arrow_from, arrow_to].
+func _attack_gesture(end: Vector3) -> Array:
+	var foe := _attack_foe
+	if foe and foe.alive_count() > 0:
+		var ap := Orders.flat(foe.center - end)
+		if ap.length() < 2.0:
+			return [null, Vector3.ZERO, end, end]
+		ap = ap.normalized()
+		return [foe, ap, end, foe.center - ap * Orders.radius_of(foe) * 0.75]
+	var a := _rmb_ground
+	var ap2 := Orders.flat(end - a)
+	if ap2.length() < 3.0:
+		return [null, Vector3.ZERO, a, end]
+	ap2 = ap2.normalized()
+	var f2 := Picking.pick_regiment(camera, mouse_pos(), Picking.ENEMY)
+	if f2 == null:
+		# the enemy the stroke runs over (or ends near)
+		var best := INF
+		for r: Regiment in Game.sim.regiments:
+			if not Game.enemies(r.faction, me) or r.alive_count() == 0:
+				continue
+			var c := Orders.flat(r.center - a)
+			var seg := Orders.flat(end - a)
+			var t := clampf(c.dot(seg) / maxf(seg.length_squared(), 0.01), 0.0, 1.0)
+			var d := c.distance_to(seg * t) - Orders.radius_of(r)
+			var score := d - t * 6.0
+			if d < 10.0 and score < best:
+				best = score
+				f2 = r
+	if f2 == null:
+		return [null, ap2, a, end]
+	return [f2, ap2, a, f2.center - ap2 * Orders.radius_of(f2) * 0.75]
+
+
+func _update_drag_preview() -> void:
 	var end := _ground(mouse_pos())
 	if end == Vector3.INF:
 		return
 	_rdrag_end = end
-	var plans := line_plans(alive_selected(), _rmb_ground, end)
-	if plans.is_empty():
-		plans = move_plans(alive_selected(), _rmb_ground)
-	markers.show_ghosts(plans)
+	var regs := alive_selected()
+	var w := _line_w()
+	var col := ring_color(me)
+	var lines := markers.drag
+	var ov = hud.overlay
+	lines.begin()
+	ov.contacts.clear()
+	ov.hint_sub = ""
+	var plans := []
+	match _rmb_mode:
+		&"line":
+			plans = line_plans(regs, _rmb_ground, end)
+			if plans.is_empty():
+				plans = move_plans(regs, _rmb_ground)
+			lines.add(PackedVector3Array([_rmb_ground, end]), w * 1.1, Color(col, 0.85), Markers.L_BRUSH)
+			for pl: Dictionary in plans:
+				var r: Regiment = pl.reg
+				lines.add(PackedVector3Array([r.center, pl.pos]), w * 0.6, Color(col, 0.45), Markers.L_MOVE)
+			ov.hint = "Battle line · %s" % Orders.LAYOUTS[line_layout]
+			ov.hint_sub = "%d m  ·  wheel: change layout  ·  Shift: queue" % int(Orders.flat(end - _rmb_ground).length())
+			ov.hint_color = col
+		&"attack":
+			var g := _attack_gesture(end)
+			var foe: Regiment = g[0]
+			var ap: Vector3 = g[1]
+			if foe == null:
+				lines.add(PackedVector3Array([g[2], g[3]]), w * 1.6, Color(ATTACK_COLOR, 0.55), Markers.L_ATTACK, 6.0 + w * 2.0, w * 4.0)
+				ov.hint = "Direction of attack"
+				ov.hint_sub = "draw the arrow over an enemy regiment"
+				ov.hint_color = ATTACK_COLOR
+			else:
+				plans = Orders.flank_plans(regs, foe, ap, col)
+				for pl: Dictionary in plans:
+					var r: Regiment = pl.reg
+					var pts := PackedVector3Array([r.center])
+					pts.append_array(pl.route)
+					pts.append(pl.pos)
+					lines.add(pts, w * 0.9, Color(col, 0.9), Markers.L_MOVE)
+				var d := Orders.flat(g[3] - g[2]).length()
+				lines.add(PackedVector3Array([g[2], g[3]]), w * 2.4, ATTACK_COLOR, Markers.L_ATTACK, minf(8.0 + w * 3.0, d * 0.45), w * 6.0)
+				var side := Orders.side_name(foe, ap)
+				ov.contacts = [{"pos": g[3], "text": side, "sub": foe.name}]
+				ov.hint = side
+				ov.hint_sub = "%d regiment%s swing around, then charge" % [plans.size(), "" if plans.size() == 1 else "s"]
+				ov.hint_color = ATTACK_COLOR
+		&"path":
+			_stroke_add(end)
+			var pth := Orders.simplify(_stroke, 1.2)
+			if pth.size() >= 2:
+				plans = Orders.path_plans(regs, pth, col)
+				lines.add(pth, w * 1.3, Color(col, 0.95), Markers.L_PATH, 4.0 + w * 2.0, w * 3.6)
+			ov.hint = "March path"
+			ov.hint_sub = "%d m  ·  release to march" % int(Orders.path_length(pth))
+			ov.hint_color = col
+	lines.commit()
+	if not plans.is_empty():
+		markers.show_ghosts(plans)
+	else:
+		markers.hide_ghosts()
 
 
 func _finish_drag(mb: InputEventMouseButton) -> void:
@@ -996,25 +1473,114 @@ func _finish_drag(mb: InputEventMouseButton) -> void:
 	var end := _ground(mb.position)
 	if end == Vector3.INF:
 		end = _rdrag_end
+	hud.overlay.hint = ""
+	hud.overlay.contacts.clear()
+	markers.drag.clear()
 	if regs.is_empty() or end == Vector3.INF or _rmb_ground == Vector3.INF:
 		markers.hide_ghosts()
 		return
+	var append := mb.shift_pressed
+	var run := _rmb_double or _run_mode(regs)
+	match _rmb_mode:
+		&"attack":
+			var g := _attack_gesture(end)
+			if g[0] == null:
+				markers.hide_ghosts()
+				hud.toast("Draw the arrow over an enemy regiment", &"warn")
+				Game.audio.play_ui(&"ui_error")
+				return
+			order_flank(regs, g[0], g[1], append, run)
+			return
+		&"path":
+			_stroke_add(end)
+			var pth := Orders.simplify(_stroke, 1.2)
+			_stroke = PackedVector3Array()
+			if Orders.path_length(pth) < 6.0:
+				_order_click(_rmb_start, _rmb_double, append)
+				return
+			order_path(regs, pth, append, run)
+			return
 	var plans := line_plans(regs, _rmb_ground, end)
 	if plans.is_empty() or _rmb_ground.distance_to(end) < 3.0:
-		_order_click(_rmb_start, _rmb_double, mb.shift_pressed)
+		_order_click(_rmb_start, _rmb_double, append)
 		return
-	var run := _rmb_double or _run_mode(regs)
 	for pl in plans:
 		var r: Regiment = pl.reg
-		r.files = pl.files
-		Game.sim.order_move([r], pl.pos, pl.yaw, pl.files * r.spacing, run, mb.shift_pressed)
+		if r.user.get("ui.formation", &"") == &"wedge":
+			_apply_formation(r, &"", pl.files)
+		_issue_move(r, pl.pos, pl.yaw, pl.files, run, append)
 	markers.show_ghosts(plans)
 	markers.fade_ghosts()
 	_voice(&"move")
+	_viz_t = 0.0
+	last_gesture = {"kind": &"line", "plans": plans, "layout": line_layout}
+
+
+## Swing round to `approach` side of the enemy, then attack (queued move + attack).
+func order_flank(regs: Array[Regiment], foe: Regiment, approach: Vector3, append := false, run := false) -> Array:
+	var plans := Orders.flank_plans(regs, foe, approach, ring_color(me))
+	for pl in plans:
+		var r: Regiment = pl.reg
+		_issue_move(r, pl.pos, pl.yaw, pl.files, run or Orders.is_cav(r), append, pl.route)
+		Game.sim.order_attack([r], foe, true, true)
+	markers.show_ghosts(plans)
+	markers.fade_ghosts()
+	flash_target(foe)
+	Game.audio.play_ui(&"ui_click")
+	var f := Game.player()
+	Game.audio.play_ui(&"horn_sultanate" if f and f.culture == &"sultanate" else &"horn_crusader", -16.0)
+	hud.toast("%s · %s" % [Orders.side_name(foe, approach), foe.name])
+	_viz_t = 0.0
+	last_gesture = {"kind": &"flank", "plans": plans, "foe": foe, "approach": approach}
+	return plans
+
+
+## March along a painted path (regiments in column, the leader to its end).
+func order_path(regs: Array[Regiment], path: PackedVector3Array, append := false, run := false) -> Array:
+	var plans := Orders.path_plans(regs, path, ring_color(me))
+	for pl in plans:
+		var r: Regiment = pl.reg
+		_issue_move(r, pl.pos, pl.yaw, pl.files, run, append, pl.route)
+	markers.show_ghosts(plans)
+	markers.fade_ghosts()
+	_voice(&"move")
+	_viz_t = 0.0
+	last_gesture = {"kind": &"path", "plans": plans, "path": path}
+	return plans
+
+
+## Advance on a point and fight whatever is there (the sim's tactical AI drives them
+## until the next order).
+func attack_move(p: Vector3, _append := false) -> void:
+	var regs := alive_selected()
+	if regs.is_empty() or p == Vector3.INF:
+		if not alive_workers().is_empty() and p != Vector3.INF:
+			_move_workers(alive_workers(), p)
+		return
+	_clear_vias(regs, false)
+	Game.sim.ai_command(me, regs, &"attack", p)
+	_flash_point(p, ATTACK_COLOR)
+	markers.flash_area(p, 18.0, ATTACK_COLOR)
+	Game.audio.play_ui(&"ui_click")
+	hud.toast("Attack-move")
+	last_gesture = {"kind": &"attack_move", "pos": p}
+
+
+## Hold the area around p and engage anything that enters it.
+func guard_area(p: Vector3) -> void:
+	var regs := alive_selected()
+	if regs.is_empty() or p == Vector3.INF:
+		return
+	_clear_vias(regs, false)
+	Game.sim.ai_command(me, regs, &"defend", p)
+	markers.flash_area(p, 95.0, ring_color(me))
+	Game.audio.play_ui(&"ui_click")
+	hud.toast("Guarding the area")
+	last_gesture = {"kind": &"guard_area", "pos": p}
 
 
 # =============================================================================
-# Hotkey actions (also used by HUD buttons)
+# Hotkey actions (also used by HUD buttons and the command wheel)
 # =============================================================================
 func toggle_run() -> void:
 	var regs := alive_selected()
@@ -1031,6 +1597,7 @@ func toggle_run() -> void:
 func halt() -> void:
 	var regs := alive_selected()
 	if regs:
+		_clear_vias(regs, false)
 		Game.sim.order_halt(regs)
 	for w in alive_workers():
 		Game.sim.stop_soldier(w)
@@ -1050,6 +1617,46 @@ func toggle_fire() -> void:
 	for r in regs:
 		r.fire_at_will = on
 	hud.toast("Fire at will" if on else "Hold fire")
+	hud.on_selection_changed()
+
+
+## Ranged regiments among the selection and their fire volleys left.
+func fire_arrow_state() -> Dictionary:
+	var shooters := 0
+	var ammo := 0
+	var on := 0
+	var able: Array[Regiment] = []
+	for r in alive_selected():
+		if not Orders.is_ranged(r):
+			continue
+		shooters += 1
+		ammo += r.fire_ammo
+		if r.fire_ammo > 0:
+			able.append(r)
+			if r.fire_arrows:
+				on += 1
+	return {"shooters": shooters, "ammo": ammo, "on": on, "able": able}
+
+
+func toggle_fire_arrows() -> void:
+	var st := fire_arrow_state()
+	var able: Array[Regiment] = st.able
+	if st.shooters == 0:
+		hud.toast("Select archers or crossbowmen", &"warn")
+		Game.audio.play_ui(&"ui_error")
+		return
+	if able.is_empty():
+		hud.toast("No fire arrows left", &"warn")
+		Game.audio.play_ui(&"ui_error")
+		return
+	var on: bool = int(st.on) < able.size()
+	Game.sim.set_fire_arrows(able, on)
+	if on:
+		hud.toast("Fire arrows!  %d volley%s" % [int(st.ammo), "" if int(st.ammo) == 1 else "s"])
+		Game.audio.play_ui(&"fire_ignite", -6.0)
+	else:
+		hud.toast("Plain arrows")
+		Game.audio.play_ui(&"ui_click")
 	hud.on_selection_changed()
 
 
@@ -1073,18 +1680,85 @@ func toggle_guard() -> void:
 	hud.on_selection_changed()
 
 
-func toggle_loose() -> void:
+const STANCE_NAMES := {Regiment.Stance.AGGRESSIVE: "Aggressive", Regiment.Stance.DEFENSIVE: "Defensive",
+	Regiment.Stance.SKIRMISH: "Skirmish", Regiment.Stance.HOLD_GROUND: "Guard"}
+
+
+func stance_name(r: Regiment) -> String:
+	return STANCE_NAMES.get(r.stance, "?")
+
+
+## Aggressive (charge foes that come near) -> Defensive (hold, fight back) -> Skirmish
+## (missile troops keep their distance) -> Aggressive.
+func cycle_stance() -> void:
 	var regs := alive_selected()
 	if regs.is_empty():
 		return
-	var on := false
+	var cur: int = regs[0].stance
+	var nxt := Regiment.Stance.DEFENSIVE
+	match cur:
+		Regiment.Stance.AGGRESSIVE:
+			nxt = Regiment.Stance.DEFENSIVE
+		Regiment.Stance.DEFENSIVE:
+			nxt = Regiment.Stance.SKIRMISH
+		_:
+			nxt = Regiment.Stance.AGGRESSIVE
 	for r in regs:
-		if not r.loose:
-			on = true
-	for r in regs:
-		r.loose = on
-	hud.toast("Loose formation" if on else "Tight formation")
+		var st := nxt
+		if st == Regiment.Stance.SKIRMISH and not Orders.is_ranged(r):
+			st = Regiment.Stance.AGGRESSIVE
+		r.stance = st
+	hud.toast("Stance: %s" % STANCE_NAMES.get(regs[0].stance, "?"))
 	hud.on_selection_changed()
+
+
+func toggle_loose() -> void:
+	set_formation(&"loose")
+
+
+## Formation presets: &"line", &"column", &"wedge", &"loose" (loose toggles).
+func set_formation(kind: StringName) -> void:
+	var regs := alive_selected()
+	if regs.is_empty():
+		return
+	if kind == &"loose":
+		var on := false
+		for r in regs:
+			if not r.loose:
+				on = true
+		for r in regs:
+			r.loose = on
+			_apply_formation(r, r.user.get("ui.formation", &""), -1)
+		hud.toast("Loose formation" if on else "Tight formation")
+	else:
+		for r in regs:
+			r.loose = false
+			_apply_formation(r, kind, Orders.formation_files(r, kind))
+		hud.toast("Formation: %s" % Orders.FORMATIONS.get(kind, String(kind)))
+	Game.audio.play_ui(&"ui_click")
+	hud.on_selection_changed()
+
+
+func formation_of(r: Regiment) -> StringName:
+	if r.user.get("ui.formation", &"") == &"wedge":
+		return &"wedge"
+	var n := maxi(1, r.alive_count())
+	if r.files <= Orders.formation_files(r, &"column") + 1 and n > 9:
+		return &"column"
+	return &"line"
+
+
+func _apply_formation(r: Regiment, kind: StringName, files: int) -> void:
+	var sr: Variant = Game.sim.get("regs") if Game.sim else null
+	if sr is Object and (sr as Object).has_method("set_formation"):
+		(sr as Object).call("set_formation", r, kind, files)
+	else:
+		if files > 0:
+			r.files = files
+		if kind == &"wedge":
+			r.user["ui.formation"] = &"wedge"
+		else:
+			r.user.erase("ui.formation")
 
 
 func disband() -> void:
@@ -1156,6 +1830,25 @@ func toggle_follow() -> void:
 		hud.toast("Free camera")
 
 
+## Slow cinematic orbit around the selection (or the current view centre).
+func toggle_cinematic() -> void:
+	cinematic = not cinematic
+	if cinematic:
+		var c := selection_center()
+		if c != Vector3.INF:
+			rig.follow = func() -> Vector3:
+				var p := selection_center()
+				return p if p != Vector3.INF else rig.focus
+			rig.height_target = clampf(rig.height_target, 14.0, 70.0)
+		rig.orbit_speed = 0.14
+		hud.toast("Cinematic orbit · any camera key stops it")
+	else:
+		rig.orbit_speed = 0.0
+		rig.follow = Callable()
+		follow_selected = false
+		hud.toast("Free camera")
+
+
 func next_idle_worker() -> void:
 	var idle: Array[Soldier] = []
 	for s in my_workers():
@@ -1170,6 +1863,9 @@ func next_idle_worker() -> void:
 	focus(w.pos, clampf(rig.height_target, 20.0, 50.0))
 
 
+# =============================================================================
+# Embodiment: swoop down into a man's eyes, and back up when leaving
+# =============================================================================
 func embody_selected() -> void:
 	var s: Soldier = null
 	var regs := alive_selected()
@@ -1178,24 +1874,71 @@ func embody_selected() -> void:
 		if r.leader and r.leader.alive:
 			s = r.leader
 		else:
-			var bd := 1e9
-			for x in r.soldiers:
-				if x.alive:
-					var d := x.pos.distance_squared_to(rig.focus)
-					if d < bd:
-						bd = d
-						s = x
+			s = _nearest_alive(r, rig.focus)
 	elif alive_workers():
 		s = alive_workers()[0]
 	if s == null:
 		hud.toast("Select a regiment to take the field", &"warn")
 		return
+	embody_soldier(s)
+
+
+## Take the field as this man: the camera swoops down behind his shoulder, then the
+## avatar takes over from exactly that pose.
+func embody_soldier(s: Soldier) -> void:
+	if s == null or not s.alive:
+		return
 	if Game.avatar == null or not Game.avatar.can_embody(s):
-		hud.toast("Embodiment is not available for this soldier yet", &"warn")
+		hud.toast("Embodiment is not available for this soldier", &"warn")
 		Game.audio.play_ui(&"ui_error")
 		return
-	if not Game.avatar.embody(s):
-		hud.toast("Could not take command of this soldier", &"warn")
+	if fixed_cam or not enabled:
+		if not Game.avatar.embody(s):
+			hud.toast("Could not take command of this soldier", &"warn")
+		return
+	_cancel_drags()
+	if hud.wheel.is_open():
+		hud.wheel.close()
+	_swoop = {"s": s, "t": 0.0, "from": camera.global_transform, "fov": camera.fov}
+	markers.set_pick(s)
+	Game.audio.play_ui(&"ui_select")
+	var r := s.regiment
+	hud.toast("Taking the field%s" % (" with the %s" % r.name if r else ""))
+
+
+## The pose the avatar camera starts from (matches avatar/camera_rig.gd activate()).
+static func avatar_pose(s: Soldier) -> Transform3D:
+	var mounted := s.is_mounted()
+	var piv := s.pos + Vector3.UP * (2.75 if mounted else 1.62)
+	var b := Basis(Vector3.UP, s.yaw + PI) * Basis(Vector3.RIGHT, -0.16)
+	var local := Vector3(0.7 if mounted else 0.52, 0.08, 4.6 if mounted else 3.1)
+	return Transform3D(b, piv + b * local)
+
+
+func _swoop_step(delta: float) -> void:
+	var s: Soldier = _swoop.s
+	_swoop.t = float(_swoop.t) + delta
+	var k := clampf(float(_swoop.t) / SWOOP_TIME, 0.0, 1.0)
+	if s == null or not s.alive:
+		_swoop = {}
+		markers.set_pick(null)
+		rig.blend_from(camera.global_transform, camera.fov, 0.4)
+		return
+	var e := k * k * (3.0 - 2.0 * k)
+	var from: Transform3D = _swoop.from
+	var to := avatar_pose(s)
+	var xf := from.interpolate_with(to, e)
+	# arc: drop late, so the view glides over the ranks before settling behind him
+	xf.origin.y = lerpf(from.origin.y, to.origin.y, e * e * (2.0 - e))
+	camera.global_transform = xf
+	camera.fov = lerpf(float(_swoop.fov), 72.0, e)
+	camera.near = lerpf(camera.near, 0.08, e)
+	if k >= 1.0:
+		_swoop = {}
+		markers.set_pick(null)
+		if not Game.avatar.embody(s):
+			hud.toast("Could not take command of this soldier", &"warn")
+			rig.blend_from(camera.global_transform, camera.fov, 0.6)
 
 
 func start_placement(type: StringName) -> void:
@@ -1285,6 +2028,103 @@ func open_pause_menu() -> void:
 		hud.set_paused(Game.paused))
 
 
+## F2: the unit roster (ui/roster.gd, units module) when it exists.
+func toggle_roster() -> void:
+	if is_instance_valid(_roster):
+		if _roster.has_method("toggle"):
+			_roster.call("toggle")
+		else:
+			_roster.queue_free()
+			_roster = null
+		return
+	if not ResourceLoader.exists(ROSTER_SCRIPT):
+		hud.toast("The roster is not available yet", &"warn")
+		return
+	var sc: Script = load(ROSTER_SCRIPT)
+	if sc == null or not sc.can_instantiate():
+		return
+	var n: Object = sc.new()
+	if not (n is Node):
+		return
+	_roster = n
+	if "cmd" in _roster:
+		_roster.set("cmd", self)
+	hud.root.add_child(_roster)
+	if _roster.has_method("open"):
+		_roster.call("open")
+
+
+func _roster_open() -> bool:
+	return is_instance_valid(_roster) and _roster is CanvasItem and (_roster as CanvasItem).visible
+
+
+# =============================================================================
+# Command wheel (hold Tab)
+# =============================================================================
+func wheel_items() -> Array:
+	var regs := alive_selected()
+	var any := not regs.is_empty()
+	var fa := fire_arrow_state()
+	var run := _run_mode(regs)
+	var fire := true
+	var loose := true
+	var wedge := true
+	for r in regs:
+		fire = fire and r.fire_at_will
+		loose = loose and r.loose
+		wedge = wedge and r.user.get("ui.formation", &"") == &"wedge"
+	var stance := "Stance"
+	if any:
+		stance = "Stance: %s" % STANCE_NAMES.get(regs[0].stance, "?")
+	return [
+		{"id": &"halt", "label": "Halt", "glyph": "■", "key": "H", "enabled": any},
+		{"id": &"run", "label": "Walk" if run else "Run", "glyph": "»", "key": "R", "enabled": any, "active": run},
+		{"id": &"attack_move", "label": "Attack-move here", "glyph": "⮞", "key": "Ctrl+RMB", "enabled": any},
+		{"id": &"guard_area", "label": "Guard this area", "glyph": "◎", "key": "", "enabled": any},
+		{"id": &"fire_arrows", "label": "Fire arrows (%d)" % int(fa.ammo), "glyph": "☄", "key": "Ctrl+F", "enabled": int(fa.ammo) > 0, "active": int(fa.on) > 0},
+		{"id": &"hold_fire", "label": "Fire at will" if not fire else "Hold fire", "glyph": "✖", "key": "F", "enabled": any and int(fa.shooters) > 0, "active": not fire},
+		{"id": &"stance", "label": stance, "glyph": "⛉", "key": "K", "enabled": any},
+		{"id": &"embody", "label": "Take the field", "glyph": "⚔", "key": "B", "enabled": any},
+		{"id": &"loose", "label": "Loose", "glyph": "❖", "key": "L", "enabled": any, "active": loose},
+		{"id": &"wedge", "label": "Wedge", "glyph": "▲", "key": "V", "enabled": any, "active": wedge},
+		{"id": &"column", "label": "Column", "glyph": "▮", "key": "X", "enabled": any},
+		{"id": &"line", "label": "Line", "glyph": "▬", "key": "Z", "enabled": any},
+	]
+
+
+func open_wheel() -> void:
+	if alive_selected().is_empty():
+		hud.toast("Select regiments first", &"warn")
+		return
+	_cancel_drags()
+	hud.wheel.open(mouse_pos(), wheel_items())
+	Game.audio.play_ui(&"ui_click", -10.0)
+
+
+func _wheel_release() -> void:
+	var id := hud.wheel.chosen()
+	var at: Vector3 = _ground(hud.wheel.center)
+	hud.wheel.close()
+	if id != &"":
+		wheel_command(id, at)
+
+
+func wheel_command(id: StringName, at := Vector3.INF) -> void:
+	match id:
+		&"halt": halt()
+		&"run": toggle_run()
+		&"attack_move": attack_move(at if at != Vector3.INF else selection_center())
+		&"guard_area": guard_area(at if at != Vector3.INF else selection_center())
+		&"fire_arrows": toggle_fire_arrows()
+		&"hold_fire": toggle_fire()
+		&"stance": cycle_stance()
+		&"embody": embody_selected()
+		&"loose": set_formation(&"loose")
+		&"wedge": set_formation(&"wedge")
+		&"column": set_formation(&"column")
+		&"line": set_formation(&"line")
+
+
 # =============================================================================
 # Signals
 # =============================================================================
@@ -1297,10 +2137,12 @@ func _on_regiment_created(r: Regiment) -> void:
 func _on_regiment_destroyed(r: Regiment) -> void:
 	if r in selected:
 		deselect(r)
-	_highlit.erase(r)
 	_flash.erase(r)
 	if hover_regiment == r:
 		hover_regiment = null
+	if _hover_rings == r:
+		_hover_rings = null
+		markers.set_hover([] as Array[Soldier], false)
 	if hud:
 		hud.mark_cards_dirty()
 		if r.faction == me and Game.running:
@@ -1383,22 +2225,44 @@ func _on_message(text: String, faction_id: int, pos: Vector3, kind: StringName) 
 
 
 func _on_embodied(s: Soldier) -> void:
+	var was := _embodied
 	_embodied = s
 	if s:
+		_swoop = {}
 		set_enabled(false)
 		hud.visible = false
 		markers.visible = false
 		hover_regiment = null
+		hud.overlay.clear()
 		_refresh_highlights()
+		return
+	# back to command: start from the third-person camera and rise into the general's view
+	set_enabled(true)
+	hud.visible = not ((fixed_cam and not Game.flag("hud")) or Game.flag("nohud"))
+	markers.visible = true
+	var p := was.pos if was else rig.focus
+	if Game.avatar and Game.avatar.soldier:
+		p = Game.avatar.soldier.pos
+	rig.set_focus_now(Game.terrain.ground(p))
+	var ac: Camera3D = null
+	var cr: Variant = Game.avatar.get("cam") if Game.avatar else null
+	if cr is Object and (cr as Object).get("camera") is Camera3D:
+		ac = (cr as Object).get("camera")
+	if ac and not fixed_cam:
+		var fwd := -ac.global_transform.basis.z
+		rig.yaw = atan2(-fwd.x, -fwd.z)
+		rig.pitch_bias = 0.0
+		rig.height = 6.0
+		rig.height_target = 34.0
+		rig.update(0.0)
+		rig.blend_from(ac.global_transform, ac.fov, 0.9)
 	else:
-		set_enabled(true)
-		hud.visible = not ((fixed_cam and not Game.flag("hud")) or Game.flag("nohud"))
-		markers.visible = true
-		var p := Game.avatar.soldier.pos if Game.avatar and Game.avatar.soldier else rig.focus
-		rig.set_focus_now(Game.terrain.ground(p))
 		rig.height = 18.0
 		rig.height_target = 30.0
-		_refresh_highlights()
+	if was and was.regiment and was.regiment.faction == me and was.regiment.alive_count() > 0:
+		set_selection([was.regiment], [], null, false)
+	hud.toast("Back in command")
+	_refresh_highlights()
 
 
 func _on_battle_ended(winner: int) -> void:

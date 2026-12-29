@@ -61,6 +61,9 @@ func rebuild_slots(r: Troop) -> void:
 	var sp := r.spacing * (1.7 if r.loose else 1.0)
 	var rsp := r.rank_spacing * (1.4 if r.loose else 1.0)
 	r.slot_map.resize(n)
+	if r.user.get("ui.formation", &"") == &"wedge":
+		_wedge_slots(r, list, sp, rsp)
+		return
 	var ranks := int(ceil(float(n) / f))
 	for k in n:
 		var u: Unit = list[k]
@@ -76,6 +79,46 @@ func rebuild_slots(r: Troop) -> void:
 	r.slots_dirty = false
 
 
+## Wedge (cuneus): a filled triangle, the point leading. Rank k holds k + 1 men.
+func _wedge_slots(r: Troop, list: Array[Soldier], sp: float, rsp: float) -> void:
+	var n := list.size()
+	var rank := 0
+	var start := 0
+	var widest := 1
+	while start < n:
+		var in_rank := mini(rank + 1, n - start)
+		widest = maxi(widest, in_rank)
+		for i in in_rank:
+			var u: Unit = list[start + i]
+			u.slot = Vector2((i - (in_rank - 1) * 0.5) * sp, -rank * rsp * 0.8)
+			u.slot_i = start + i
+			u.rank = rank
+			r.slot_map[start + i] = u
+		start += in_rank
+		rank += 1
+	r.files_eff = widest
+	r.width = widest * sp
+	r.depth = maxf(1.0, rank * rsp * 0.8)
+	r.slots_dirty = false
+
+
+## Formation preset from the command UI: &"line", &"column", &"wedge", &"loose" or &""
+## (plain block). files < 1 keeps the current width.
+func set_formation(r: Regiment, kind: StringName, files := -1) -> void:
+	var t := r as Troop
+	if t == null:
+		return
+	if kind == &"wedge":
+		t.user["ui.formation"] = &"wedge"
+	else:
+		t.user.erase("ui.formation")
+	if files > 0:
+		t.files = clampi(files, 1, maxi(1, t.alive.size()))
+	t.slots_dirty = true
+	for s: Unit in t.alive:
+		s.steer_t = 0.0
+
+
 func _slot_vec(r: Troop, k: int) -> Vector2:
 	var f := maxi(1, r.files_eff)
 	var sp := r.spacing * (1.7 if r.loose else 1.0)
@@ -89,7 +132,7 @@ func on_member_died(r: Troop, s: Unit) -> void:
 	if r.leader == s:
 		r.leader = r.alive[0] if r.alive.size() > 0 else null
 	var k := s.slot_i
-	if k < 0 or k >= r.slot_map.size() or r.slot_map[k] != s:
+	if k < 0 or k >= r.slot_map.size() or r.slot_map[k] != s or r.user.has("ui.formation"):
 		r.slots_dirty = true
 		return
 	r.slot_map[k] = null
@@ -160,6 +203,40 @@ func _march_to(r: Troop, dest: Vector3, final_yaw: float, repath_dist := 6.0) ->
 		r.arrived = false
 	r.user["sim.final_yaw"] = final_yaw
 	r.anchor_moving = r.path_i < r.path.size()
+
+
+## A MOVE with waypoints painted by the player (path brush, flank route): the command UI
+## stores r.user["ui.vias"] = [{"pos": order destination, "pts": PackedVector3Array}].
+## The entry whose pos is this order's destination is consumed; the anchor follows the
+## waypoints (nav-pathed leg by leg, so walls and deep water are still avoided).
+func _march_via(r: Troop) -> void:
+	var vias: Array = r.user["ui.vias"]
+	var pts := PackedVector3Array()
+	for i in vias.size():
+		var e: Dictionary = vias[i]
+		if (e.pos as Vector3).is_equal_approx(r.order_pos):
+			pts = e.pts
+			vias.remove_at(i)
+			break
+	if vias.is_empty():
+		r.user.erase("ui.vias")
+	if pts.is_empty():
+		return
+	var path := PackedVector3Array([r.anchor])
+	var from := r.anchor
+	pts.append(r.order_pos)
+	for p in pts:
+		var leg: PackedVector3Array = Game.nav.find_path(from, p, r.faction) if Game.nav else PackedVector3Array()
+		if leg.size() < 2:
+			leg = PackedVector3Array([from, p])
+		for j in range(1, leg.size()):
+			path.append(leg[j])
+		from = p
+	r.path = path
+	r.path_i = 1
+	r.path_goal = r.order_pos
+	r.arrived = false
+	r.anchor_moving = true
 
 
 func _hold(r: Troop) -> void:
@@ -370,6 +447,8 @@ func _update_live(r: Troop, dt: float) -> void:
 		var g: float = r.user.get("sim.ground", 1.0)
 		if g < 0.8:   # mud and wading only; sand (0.85) just slows the march
 			df += (1.0 - g) * (0.012 if r.is_cav else 0.008)
+	if df > 0.0:
+		df *= r.tire   # units round 4: weight class endurance (Defs "stamina")
 	r.fatigue = clampf(r.fatigue + df * dt, 0.0, 1.0)
 	# decay morale inputs
 	r.recent_loss *= exp(-dt / 12.0)
@@ -470,6 +549,8 @@ func _do_move(r: Troop, now: float) -> void:
 		r.mode = Troop.R_FORM
 	if r.mode != Troop.R_FIRE:
 		r.mode = Troop.R_FORM
+	if r.path_goal == Vector3.INF and r.user.has("ui.vias"):
+		_march_via(r)
 	_march_to(r, r.order_pos, r.order_yaw, 2.0)
 	if r.arrived or (not r.anchor_moving and r.path_i >= r.path.size()):
 		var fy: float = r.order_yaw

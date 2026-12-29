@@ -55,3 +55,14 @@ node_modules/
 /Workflows/Generated/preview/
 /Workflows/Generated/props_stats/
 /Workflows/Generated/raw/
+
+# Simulation caches, model staging and offline film renders
+/waveletNoiseTile.bin
+/Workflows/FX/out/
+/Workflows/Roster/out/
+/Workflows/Roster/work/lod/
+/Workflows/Roster/work/stage/
+/Workflows/Trailer/renders/
+/Workflows/Trailer/scout/
+/Workflows/Trailer/tests/
+/Workflows/Trailer/score/raw/*.flac

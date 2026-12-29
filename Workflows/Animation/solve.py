@@ -28,6 +28,8 @@ def _perp(v, axis):
     return v / n if n > 1e-9 else None
 
 
+SLIDE_MIN = 0.14     # m: closest the off hand slides toward the main hand on a shaft
+
 class Solver:
     def __init__(self, rig):
         self.rig = rig
@@ -200,13 +202,28 @@ class Solver:
                 tgt = tR + rR @ off; hrot = rR @ rr
             else:
                 pr = rig.prop['R']
-                gpt = tR + rR @ (pr['grip'] + pr['axis'] * h['shaft'])
                 aim = rR @ pr['axis']
                 edge = h.get('edge', ucD @ np.array([0, 0, 1.0]))
                 if h.get('flip'):
                     aim = -aim
                 hrot0 = rig.offhand_rot_for(aim, edge)
-                tgt = gpt - hrot0 @ (M @ pr['grip'])
+                off = hrot0 @ (M @ pr['grip'])
+                t0 = float(h['shaft'])
+                tgt = tR + rR @ (pr['grip'] + pr['axis'] * t0) - off
+                # the off hand slides along the shaft when its keyed grip point is out of reach (short arms,
+                # wide swings): nearest reachable point, never closer than SLIDE_MIN to the other hand
+                sh_r = Pp['UpperChest'] + ucD @ (rig.p[up] - rig.p['UpperChest'])
+                reach = sum(rig.arm[s]) * 0.985
+                if h.get('slide', True) and abs(t0) > 1e-3 and np.linalg.norm(tgt - sh_r) > reach:
+                    sg = 1.0 if t0 > 0 else -1.0
+                    lim = (pr['hi'] if sg > 0 else -pr['lo']) - 0.06
+                    ts = np.concatenate([np.linspace(t0, sg * SLIDE_MIN, 25),
+                                         np.linspace(t0, sg * max(abs(t0), min(lim, abs(t0) + 0.3)), 13)])
+                    pts = tR + (rR @ (pr['grip'][:, None] + pr['axis'][:, None] * ts[None, :])).T - off
+                    dist = np.linalg.norm(pts - sh_r, axis=1)
+                    ok = dist <= reach
+                    k = int(np.argmin(np.where(ok, np.abs(ts - t0), np.inf))) if ok.any() else int(np.argmin(dist))
+                    tgt = pts[k]
                 hrot = ('free', aim, M @ pr['axis'])
                 w = h.get('w', 1.0)
                 if w < 0.9999 and h.get('free') is not None:

@@ -1103,7 +1103,9 @@ static func reeds(seed: int, coarse := false) -> ArrayMesh:
 		var b := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
 		var top := b + Vector3(rng.randf_range(-0.08, 0.08), rng.randf_range(1.5, 2.1), rng.randf_range(-0.08, 0.08))
 		_stalk(st, b, top, 0.01, Color(0.45, 0.5, 0.28))
-		_blob(st, top - Vector3(0, 0.22, 0), Vector3(0.035, 0.13, 0.035), Color(0.36, 0.22, 0.12), rng, 2, 5, 0.05, 0.85)
+		# velvety cigar head (a 2-ring blob reads as a flat diamond close up)
+		_blob(st, top - Vector3(0, 0.22, 0), Vector3(0.028, 0.12, 0.028), Color(0.27, 0.18, 0.11), rng,
+				3 if coarse else 5, 5 if coarse else 6, 0.04, 0.8)
 	# 2 papyrus
 	_set_var(st, 2)
 	for k in (5 if coarse else 8):

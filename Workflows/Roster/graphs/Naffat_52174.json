@@ -1,0 +1,110 @@
+{
+ "1": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "z_image_turbo_int8_convrot.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "2": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen_3_4b_fp8_mixed.safetensors",
+   "type": "lumina2",
+   "device": "default"
+  }
+ },
+ "3": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "ae.safetensors"
+  }
+ },
+ "4": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "2",
+    0
+   ],
+   "text": "An extremely realistic full length studio photograph of a single person from the medieval Islamic world during the Crusades, Ayyubid era, 12th century. Entire body from head to soles of both shoes visible with white margin on all sides. A naffat, a naphtha thrower of the Ayyubid army, a sturdy man with a short black beard. A thick protective hooded coat of brown felt and leather reaching his knees, the hood pulled over a close iron cap, a scarf wrapped over his mouth and neck, heavy leather gloves and apron, wide belt with a leather bag holding round clay pots. His right hand holds one round unglazed clay naphtha grenade the size of a melon with a cloth wick, at his side on the left of the picture. Other arm relaxed at his side. Soot stains on the clothing. Standing facing the camera in a natural balanced stance, feet slightly apart. Authentic gritty historical reenactment clothing with realistic fabric folds, subtle dirt and wear, intricate tactile material details. Life size natural human proportions, anatomically accurate. Clean solid pure white seamless background, isolated, no scenery or floor, soft even studio lighting, crisp focus. Eye level 85mm lens, centered, no writing."
+  }
+ },
+ "5": {
+  "class_type": "ConditioningZeroOut",
+  "inputs": {
+   "conditioning": [
+    "4",
+    0
+   ]
+  }
+ },
+ "6": {
+  "class_type": "ModelSamplingAuraFlow",
+  "inputs": {
+   "model": [
+    "1",
+    0
+   ],
+   "shift": 3.0
+  }
+ },
+ "7": {
+  "class_type": "EmptySD3LatentImage",
+  "inputs": {
+   "width": 896,
+   "height": 1344,
+   "batch_size": 1
+  }
+ },
+ "8": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "6",
+    0
+   ],
+   "positive": [
+    "4",
+    0
+   ],
+   "negative": [
+    "5",
+    0
+   ],
+   "latent_image": [
+    "7",
+    0
+   ],
+   "seed": 52174,
+   "steps": 9,
+   "cfg": 1,
+   "sampler_name": "res_multistep",
+   "scheduler": "simple",
+   "denoise": 1
+  }
+ },
+ "9": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "8",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ]
+  }
+ },
+ "10": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "9",
+    0
+   ],
+   "filename_prefix": "TheLastCrusade/Roster/Naffat"
+  }
+ }
+}

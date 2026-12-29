@@ -11,32 +11,26 @@ extends RefCounted
 ##            and workers. The attacker camps ~340 m away with its army, a siege train
 ##            (rams, tower, trebuchets, mangonels), a siege workshop and a few workers.
 
-const DEFAULT_FIELD := {
-	&"crusader": [{"unit": &"KingsRetinue", "count": 1}, {"unit": &"Spearmen", "count": 6},
-		{"unit": &"MenAtArms", "count": 4}, {"unit": &"Axemen", "count": 3}, {"unit": &"Archers", "count": 5},
-		{"unit": &"Knights", "count": 4}, {"unit": &"Sergeants", "count": 2}, {"unit": &"Trebuchet", "count": 1}],
-	&"sultanate": [{"unit": &"SultansHalqa", "count": 1}, {"unit": &"Ahdath", "count": 6},
-		{"unit": &"Jandariya", "count": 3}, {"unit": &"Ghilman", "count": 3}, {"unit": &"Bowmen", "count": 5},
-		{"unit": &"Mamluks", "count": 3}, {"unit": &"HorseArchers", "count": 3}, {"unit": &"CamelArchers", "count": 2},
-		{"unit": &"Mangonel", "count": 1}],
-}
+const DEFAULT_FIELD := BattleSetup.FIELD_ARMIES   # units round 4: the varied default hosts
 const DEFAULT_SIEGE_ATTACK := {
-	&"crusader": [{"unit": &"KingsRetinue", "count": 1}, {"unit": &"Spearmen", "count": 4},
-		{"unit": &"MenAtArms", "count": 3}, {"unit": &"Axemen", "count": 2}, {"unit": &"Archers", "count": 4},
+	&"crusader": [{"unit": &"KingsRetinue", "count": 1}, {"unit": &"Spearmen", "count": 3}, {"unit": &"Pilgrims", "count": 1},
+		{"unit": &"MenAtArms", "count": 2}, {"unit": &"DismountedKnights", "count": 1}, {"unit": &"Axemen", "count": 2},
+		{"unit": &"Archers", "count": 3}, {"unit": &"Crossbowmen", "count": 1},
 		{"unit": &"Knights", "count": 2}, {"unit": &"Sergeants", "count": 1}, {"unit": &"BatteringRam", "count": 1},
 		{"unit": &"SiegeTower", "count": 1}, {"unit": &"Trebuchet", "count": 2}, {"unit": &"Mangonel", "count": 2}],
-	&"sultanate": [{"unit": &"SultansHalqa", "count": 1}, {"unit": &"Ahdath", "count": 4},
-		{"unit": &"Ghilman", "count": 3}, {"unit": &"Jandariya", "count": 2}, {"unit": &"Bowmen", "count": 4},
+	&"sultanate": [{"unit": &"SultansHalqa", "count": 1}, {"unit": &"Ahdath", "count": 3}, {"unit": &"Daylami", "count": 1},
+		{"unit": &"Ghilman", "count": 2}, {"unit": &"Jandariya", "count": 2}, {"unit": &"Bowmen", "count": 3},
+		{"unit": &"GhulamArchers", "count": 1}, {"unit": &"Naffatun", "count": 1},
 		{"unit": &"Mamluks", "count": 2}, {"unit": &"HorseArchers", "count": 1}, {"unit": &"BatteringRam", "count": 1},
 		{"unit": &"SiegeTower", "count": 1}, {"unit": &"Trebuchet", "count": 2}, {"unit": &"Mangonel", "count": 2}],
 }
 const DEFAULT_SIEGE_DEFEND := {
-	&"crusader": [{"unit": &"KingsRetinue", "count": 1}, {"unit": &"Spearmen", "count": 3},
-		{"unit": &"MenAtArms", "count": 2}, {"unit": &"Archers", "count": 4}, {"unit": &"Sergeants", "count": 1},
-		{"unit": &"Ballista", "count": 1}],
+	&"crusader": [{"unit": &"KingsRetinue", "count": 1}, {"unit": &"Spearmen", "count": 2},
+		{"unit": &"HospitallerSergeants", "count": 1}, {"unit": &"MenAtArms", "count": 2}, {"unit": &"Archers", "count": 3},
+		{"unit": &"Crossbowmen", "count": 1}, {"unit": &"Sergeants", "count": 1}, {"unit": &"Ballista", "count": 1}],
 	&"sultanate": [{"unit": &"SultansHalqa", "count": 1}, {"unit": &"Ahdath", "count": 3},
-		{"unit": &"Ghilman", "count": 2}, {"unit": &"Bowmen", "count": 4}, {"unit": &"Mamluks", "count": 1},
-		{"unit": &"Mangonel", "count": 1}],
+		{"unit": &"Ghilman", "count": 2}, {"unit": &"Bowmen", "count": 3}, {"unit": &"SyrianCrossbowmen", "count": 1},
+		{"unit": &"Naffatun", "count": 1}, {"unit": &"Mamluks", "count": 1}, {"unit": &"Mangonel", "count": 1}],
 }
 const TOWN_RADIUS := 72.0
 const CAMP_DIST := 340.0

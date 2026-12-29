@@ -2,7 +2,7 @@ extends RefCounted
 ## Player settings: user://settings.cfg. All static; no autoload needed.
 ##   [graphics] preset low|medium|high|ultra, window_mode windowed|fullscreen|borderless, vsync, render_scale
 ##   [audio]    master music sfx ambience voice ui   (linear 0..1; the audio module reads them)
-##   [game]     gore edge_scroll camera_speed banners tips
+##   [game]     gore edge_scroll camera_speed banners tips zoom_speed zoom_to_cursor invert_zoom
 ## Usage: const Settings = preload("res://ui/settings.gd"); Settings.get_value("game", "gore")
 
 const PATH := "user://settings.cfg"
@@ -14,7 +14,8 @@ const AUDIO_BUSES := {"master": "Master", "music": "Music", "sfx": "SFX", "ambie
 const DEFAULTS := {
 	"graphics": {"preset": "high", "window_mode": "windowed", "vsync": true, "render_scale": 1.0},
 	"audio": {"master": 0.8, "music": 0.6, "sfx": 0.9, "ambience": 0.7, "voice": 0.9, "ui": 0.7},
-	"game": {"gore": true, "edge_scroll": true, "camera_speed": 1.0, "banners": true, "tips": true},
+	"game": {"gore": true, "edge_scroll": true, "camera_speed": 1.0, "banners": true, "tips": true,
+		"zoom_speed": 1.0, "zoom_to_cursor": true, "invert_zoom": false},
 }
 
 ## Environment properties a preset may change; the authored values are kept in env meta.

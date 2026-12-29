@@ -2,7 +2,7 @@ extends Control
 ## Main menu (res://ui/menu.tscn). Works as a child of Main.tscn and as a scene root.
 ## Background: generated key art with a slow Ken Burns move, or a cinematic 3D backdrop
 ## (keep, town, camps at golden hour) built from the staged assets.
-## Test hooks: --ui-shot <abs.png> [--ui-page main|newbattle|settings|loading|end|pause] [--ui-tab N] [--ui-shot-at 2.5]
+## Test hooks: --ui-shot <abs.png> [--ui-page main|newbattle|settings|loading|end|pause|roster [--ui-unit U]] [--ui-tab N] [--ui-shot-at 2.5]
 ##             [--ui-side crusader|sultanate] (the player's side for newbattle/loading/end/pause pages)
 ##             [--ui-result victory|defeat] (end page)  [--ui-biome levant|desert|river|coast|marsh] (loading page)
 ##             --ui-autostart (presses Quick Battle after 1 s); --ui-autostart conquest|field|siege starts
@@ -41,16 +41,20 @@ const NAMES := {
 }
 ## Siege armies by culture (unit keys from Defs.UNITS; filtered by existence).
 const SIEGE_ATTACK := {
-	&"crusader": [[&"KingsRetinue", 1], [&"Spearmen", 3], [&"MenAtArms", 2], [&"Axemen", 1], [&"Archers", 4],
-		[&"Knights", 2], [&"Sergeants", 1], [&"Trebuchet", 2], [&"Mangonel", 2], [&"BatteringRam", 1], [&"SiegeTower", 1]],
-	&"sultanate": [[&"SultansHalqa", 1], [&"Ahdath", 3], [&"Ghilman", 2], [&"Jandariya", 1], [&"Bowmen", 4],
-		[&"Mamluks", 1], [&"HorseArchers", 1], [&"CamelArchers", 1], [&"Trebuchet", 2], [&"Mangonel", 2], [&"BatteringRam", 1], [&"SiegeTower", 1]],
+	&"crusader": [[&"KingsRetinue", 1], [&"Spearmen", 2], [&"Pilgrims", 1], [&"MenAtArms", 2], [&"DismountedKnights", 1],
+		[&"Axemen", 1], [&"Archers", 3], [&"Crossbowmen", 1], [&"Knights", 1], [&"FrankishKnights", 1], [&"Sergeants", 1],
+		[&"Trebuchet", 2], [&"Mangonel", 2], [&"BatteringRam", 1], [&"SiegeTower", 1]],
+	&"sultanate": [[&"SultansHalqa", 1], [&"Ahdath", 2], [&"Mutatawwia", 1], [&"Ghilman", 2], [&"Jandariya", 1], [&"Bowmen", 3],
+		[&"GhulamArchers", 1], [&"Naffatun", 1], [&"Mamluks", 1], [&"KurdishCavalry", 1], [&"HorseArchers", 1], [&"CamelArchers", 1],
+		[&"Trebuchet", 2], [&"Mangonel", 2], [&"BatteringRam", 1], [&"SiegeTower", 1]],
 }
 ## Optional campaign front end (another module); its statics are called only if present.
 const CAMPAIGN_ENTRY := "res://campaign/ui/campaign_entry.gd"
 const SIEGE_DEFEND := {
-	&"crusader": [[&"KingsRetinue", 1], [&"Spearmen", 4], [&"MenAtArms", 3], [&"Archers", 5], [&"Knights", 1], [&"Ballista", 1]],
-	&"sultanate": [[&"SultansHalqa", 1], [&"Ahdath", 4], [&"Ghilman", 3], [&"Bowmen", 5], [&"Mamluks", 1], [&"Ballista", 1]],
+	&"crusader": [[&"KingsRetinue", 1], [&"Spearmen", 3], [&"HospitallerSergeants", 1], [&"MenAtArms", 2], [&"Archers", 4],
+		[&"Crossbowmen", 1], [&"Knights", 1], [&"Ballista", 1]],
+	&"sultanate": [[&"SultansHalqa", 1], [&"Ahdath", 3], [&"Daylami", 1], [&"Ghilman", 2], [&"Bowmen", 4],
+		[&"SyrianCrossbowmen", 1], [&"Naffatun", 1], [&"Mamluks", 1], [&"Ballista", 1]],
 }
 
 var _cover: ColorRect
@@ -418,6 +422,7 @@ func _build_left() -> void:
 	var items := [
 		["New Battle", _open_new_battle, ""],
 		["Quick Battle", _quick_battle, ""],
+		["Unit Roster", _open_roster, "Every regiment of both hosts: weight, role, stats and history"],
 		["Settings", _open_settings, ""],
 		["Quit", Flow.quit, ""],
 	]
@@ -643,6 +648,14 @@ func _open_settings() -> void:
 	_show_page(p, "settings")
 
 
+## Unit Roster overlay (ui/roster.gd, units module); restores the page's culture on close.
+func _open_roster(cul: StringName = &"crusader") -> void:
+	var r: Control = load("res://ui/roster.gd").new()
+	r.culture = cul
+	r.start_unit = StringName(Game.arg("ui-unit", ""))
+	add_child(r)
+
+
 func _quick_battle() -> void:
 	var s := BattleSetup.quick_field(1.0)
 	s.gore = bool(Settings.get_value("game", "gore"))
@@ -781,6 +794,10 @@ func _open_new_battle(animate := true) -> void:
 	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	foot.add_child(_summary)
+	var ros := Style.button("Roster", func() -> void: _open_roster(_side), 19)
+	ros.tooltip_text = "Unit Roster: the regiments of both hosts"
+	ros.custom_minimum_size = Vector2(130, 56)
+	foot.add_child(ros)
 	var back := Style.button("Back", func() -> void: _close_page(), 19)
 	back.custom_minimum_size = Vector2(140, 56)
 	foot.add_child(back)
@@ -1132,6 +1149,9 @@ func _run_shot() -> void:
 		"end":
 			_dummy_end()
 			wait = 2.4
+		"roster":
+			_open_roster(StringName(Game.arg("ui-side", "crusader")))
+			wait = float(Game.arg("ui-wait", "3.5"))
 		"pause":
 			_dummy_factions()
 			var pm: Control = load("res://ui/pause_menu.gd").new()

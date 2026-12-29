@@ -22,6 +22,7 @@ var pool_cap := 1500           ## corpse pools (own ring so spatter never evicts
 var blood_cap := 2500          ## spatter, smears, drips, trails
 var scorch_cap := 256
 var ground_cap := 600          ## hoofprints (content decals only)
+var ash_cap := 1536            ## wildfire ash with glowing embers (own ring: never evicts craters)
 var fade_ahead := 0.06       ## fraction of the ring that is already fading before reuse
 
 var _layers := {}            ## name -> {mm, mmi, cap, next, count}
@@ -53,8 +54,14 @@ func setup(textures: Dictionary) -> void:
 	sm.set_shader_parameter("noise_tex", textures.get("noise"))
 	sm.render_priority = -21
 	_layers["scorch"] = _make_layer("ScorchDecals", scorch_cap, sm)
+	_layers["ash"] = _make_layer("AshDecals", ash_cap, sm)
 	if not Game.flag("fx-procedural-decals"):
 		_load_content(bm, sm)
+	# wildfire ash: the ember bed behind a front is a sparse scatter of fine glowing specks
+	# that dies down quickly, not a glowing carpet (shared shader, own parameters)
+	var am := sm.duplicate() as ShaderMaterial
+	am.set_shader_parameter("ember_fine", 1.0)
+	(_layers.ash.mmi as MultiMeshInstance3D).material_override = am
 	if content:
 		_layers["ground"] = _make_layer("GroundDecals", ground_cap, sm)
 
@@ -264,6 +271,23 @@ func scorch(pos: Vector3, size: float, kind: StringName = &"scorch", ember_s := 
 	mm.set_instance_transform(i, Transform3D(_basis(n, _rng.randf() * TAU, size, depth, size), pos))
 	mm.set_instance_custom_data(i, Color(Game.time, maxf(ember_s, 0.01), float(cell), _rng.randf()))
 	mm.set_instance_color(i, Color(opacity, 1.0 if kind == &"crater" else 0.15, -1.0, 8.0))
+
+
+## Wildfire ash behind the front: a burn mark whose embers glow for `ember_s` seconds
+## (own ring, so a grass fire never evicts craters and building scorch).
+func ash(pos: Vector3, size: float, ember_s: float) -> void:
+	var layer: Dictionary = _layers.ash
+	var n := Game.terrain.normal(pos.x, pos.z) if Game.terrain else Vector3.UP
+	var cell := _rng.randi() % 2
+	if content:
+		var cl: PackedInt32Array = _c_layers.get(&"scorch")
+		cell = cl[_rng.randi() % cl.size()]
+		size *= float(_c_scale.get(&"scorch", 1.0))
+	var i := _alloc(layer)
+	var mm: MultiMesh = layer.mm
+	mm.set_instance_transform(i, Transform3D(_basis(n, _rng.randf() * TAU, size, 2.2, size), pos))
+	mm.set_instance_custom_data(i, Color(Game.time, maxf(ember_s, 0.01), float(cell), _rng.randf()))
+	mm.set_instance_color(i, Color(0.9, 0.15, -1.0, 8.0))
 
 
 ## Trampled ground / hoofprints (generated set only; silently nothing without it).

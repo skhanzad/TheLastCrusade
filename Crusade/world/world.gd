@@ -146,6 +146,8 @@ func build(setup: BattleSetup) -> void:
 	_built = true
 	_progress("", 1.0)
 	timings["total"] = Time.get_ticks_msec() - t_all
+	if Game.flag("wverify"):
+		_dev_verify_bakes()
 	print("WORLD %s %dm seed=%d: %s gen=%s" % [biome, int(map_size), setup.seed, timings, gen.timings])
 	print("WORLD slots=%s villages=%s bridges=%d" % [start_slots().map(func(s): return s.pos.snapped(Vector3.ONE)), gen.villages.map(func(v): return v.pos.snapped(Vector2.ONE)), bridges.size()])
 
@@ -169,6 +171,21 @@ func _preload_assets() -> void:
 	for p in PRELOAD:
 		if ResourceLoader.exists(p):
 			ResourceLoader.load_threaded_request(p, "", true)
+
+
+const OPT_SCRIPTS := ["res://world/life/life.gd", "res://world/render/water.gd", "res://world/veg/vegetation.gd",
+	"res://world/life/wildlife.gd", "res://world/life/landmarks.gd"]
+var _warm: Array = []
+
+
+## Setup perf: compile this module's optional scripts up front. GDScript compiles one script
+## at a time engine-wide, so once these are done the battle can compile the other modules
+## on loader threads while build() runs without build() waiting on that lock.
+func warm_scripts() -> void:
+	for p in OPT_SCRIPTS:
+		var s = _opt(p)
+		if s:
+			_warm.append(s)
 
 
 func _opt(path: String):
@@ -351,6 +368,21 @@ func surface(x: float, z: float) -> StringName:
 	return &"grass" if wet > 120 else &"dry"
 
 
+## Fuel load 0..1 for the fire module (TerrainApi.fuel) from the control maps: the surface
+## class sets the base (cured hill grass and garrigue 0.9, ripe crops 0.8, green sward 0.55),
+## moisture damps it (valley sward by water, wet meadows and reed beds smoulder rather than
+## run; marsh mud and water none) and ground that already burnt has little left.
+func fuel(x: float, z: float) -> float:
+	var f := super.fuel(x, z)
+	if gen == null or f <= 0.0 or absf(x) > gen.half or absf(z) > gen.half:
+		return f
+	var k: int = gen.ctl_index(x, z)
+	var wet: float = gen.ctl_a[k * 4 + 2] / 255.0
+	var burnt: float = gen.ctl_a[k * 4 + 3] / 255.0
+	f *= 1.0 - 0.75 * smoothstep(0.45, 0.9, wet)
+	return f * (1.0 - 0.85 * smoothstep(0.15, 0.6, burnt))
+
+
 ## Full-resolution ground speed from the control-map speed bytes (gen.speed, 2 m cells,
 ## computed on the control worker threads): wading by depth (1 - 0.7 d, min 0.3), mud 0.55,
 ## sand 0.85, fields 0.92; roads, causeways, fords and bridges firm. Deep water stays
@@ -388,6 +420,130 @@ func bake_ground_speed(n: int, half: float, cell: float) -> PackedByteArray:
 					out[cz * n + cx] = 255
 	print("WORLD ground speed bake %dx%d %.1f ms (%.1f%% slow)" % [n, n, (Time.get_ticks_usec() - t0) / 1000.0, 100.0 * slow / maxf(1.0, n * n)])
 	return out
+
+
+## Perf (setup): `cnt` x `cnt` heights at (-half + i*step, -half + j*step), rows along z,
+## read straight from the heightfield. Same values as height() (bridge decks included).
+## Empty when the samples do not land on the 1 m height grid (callers fall back to height()).
+func bake_heights(cnt: int, half: float, step: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	if gen == null or gen.h.is_empty() or not _on_grid(-half, step):
+		return out
+	var t0 := Time.get_ticks_usec()
+	var hh: PackedFloat32Array = gen.h
+	var fn: int = gen.n
+	var o0 := roundi(gen.half - half)
+	var st := roundi(step)
+	var col := PackedInt32Array()
+	col.resize(cnt)
+	for i in cnt:
+		col[i] = clampi(o0 + i * st, 0, fn - 1)
+	out.resize(cnt * cnt)
+	for j in cnt:
+		var src := col[j] * fn
+		var row := j * cnt
+		for i in cnt:
+			out[row + i] = hh[src + col[i]]
+	for r in _bridge_rects():
+		# samples near a bridge take the deck height (as height() does)
+		for j in range(maxi(0, ceili((r.position.y + half) / step)), mini(cnt - 1, floori((r.end.y + half) / step)) + 1):
+			for i in range(maxi(0, ceili((r.position.x + half) / step)), mini(cnt - 1, floori((r.end.x + half) / step)) + 1):
+				out[j * cnt + i] = height(-half + i * step, -half + j * step)
+	print("WORLD height bake %dx%d %.1f ms" % [cnt, cnt, (Time.get_ticks_usec() - t0) / 1000.0])
+	return out
+
+
+## Perf (setup): nav-cell samples at cell centres (-half + (c + 0.5)*cell), rows along z:
+## [slope (PackedFloat32Array, as slope()), deep water (PackedByteArray, as is_water())].
+## Empty when the cell centres do not land on the 1 m height grid.
+func bake_nav(cnt: int, half: float, cell: float) -> Array:
+	if gen == null or gen.h.is_empty() or gen.wmask.is_empty() or not _on_grid(-half + cell * 0.5, cell):
+		return []
+	var t0 := Time.get_ticks_usec()
+	var hh: PackedFloat32Array = gen.h
+	var wm: PackedByteArray = gen.wmask
+	var fn: int = gen.n
+	var gm: int = gen.m
+	var o0 := roundi(gen.half - half + cell * 0.5)
+	var st := roundi(cell)
+	var c := PackedInt32Array()     ## fine-grid index of each cell centre
+	var cl := PackedInt32Array()    ## ... and of its -1 m / +1 m neighbours (clamped like height_at)
+	var cr := PackedInt32Array()
+	var cw := PackedInt32Array()    ## control-grid index (ctl_index)
+	c.resize(cnt)
+	cl.resize(cnt)
+	cr.resize(cnt)
+	cw.resize(cnt)
+	var cmax := fn - 1
+	for i in cnt:
+		var f := o0 + i * st
+		c[i] = clampi(f, 0, cmax)
+		cl[i] = clampi(f - 1, 0, cmax)
+		cr[i] = clampi(f + 1, 0, cmax)
+		cw[i] = clampi(roundi(f / gen.CTL), 0, gm - 1)
+	var slope_out := PackedFloat32Array()
+	slope_out.resize(cnt * cnt)
+	var water_out := PackedByteArray()
+	water_out.resize(cnt * cnt)
+	for j in cnt:
+		var rz := c[j] * fn
+		var rl := cl[j] * fn
+		var rr := cr[j] * fn
+		var rw := cw[j] * gm
+		var row := j * cnt
+		for i in cnt:
+			var ci := c[i]
+			var dx := hh[rz + cl[i]] - hh[rz + cr[i]]
+			var dz := hh[rl + ci] - hh[rr + ci]
+			slope_out[row + i] = 1.0 - 2.0 / sqrt(dx * dx + 4.0 + dz * dz)
+			if wm[rw + cw[i]] == 2:
+				water_out[row + i] = 1
+	for r in _bridge_rects():
+		for j in range(maxi(0, ceili((r.position.y + half) / cell - 0.5)), mini(cnt - 1, floori((r.end.y + half) / cell - 0.5)) + 1):
+			for i in range(maxi(0, ceili((r.position.x + half) / cell - 0.5)), mini(cnt - 1, floori((r.end.x + half) / cell - 0.5)) + 1):
+				var x := -half + (i + 0.5) * cell
+				var z := -half + (j + 0.5) * cell
+				slope_out[j * cnt + i] = slope(x, z)
+				water_out[j * cnt + i] = 1 if is_water(x, z) else 0
+	print("WORLD nav bake %dx%d %.1f ms" % [cnt, cnt, (Time.get_ticks_usec() - t0) / 1000.0])
+	return [slope_out, water_out]
+
+
+func _dev_verify_bakes() -> void:
+	## Dev (--wverify): the bulk bakes must match the per-sample queries exactly.
+	var hn := int(ceil(map_size * 0.5)) + 1
+	var hb := bake_heights(hn, map_size * 0.5, 2.0)
+	var worst := 0.0
+	for j in hn:
+		for i in hn:
+			worst = maxf(worst, absf(hb[j * hn + i] - height(-map_size * 0.5 + i * 2.0, -map_size * 0.5 + j * 2.0)))
+	var nn := int(ceil(map_size / 4.0))
+	var nb := bake_nav(nn, map_size * 0.5, 4.0)
+	var ws := 0.0
+	var wbad := 0
+	for j in nn:
+		for i in nn:
+			var x := -map_size * 0.5 + (i + 0.5) * 4.0
+			var z := -map_size * 0.5 + (j + 0.5) * 4.0
+			ws = maxf(ws, absf((nb[0] as PackedFloat32Array)[j * nn + i] - slope(x, z)))
+			if ((nb[1] as PackedByteArray)[j * nn + i] != 0) != is_water(x, z):
+				wbad += 1
+	print("WORLD verify bakes: height max err %.5f m, slope max err %.6f, water mismatches %d, bridges %d" % [worst, ws, wbad, bridges.size()])
+
+
+func _bridge_rects() -> Array[Rect2]:
+	## One square per bridge that holds every point _bridge_at() can match.
+	var out: Array[Rect2] = []
+	for b: Dictionary in bridges:
+		var r := Vector2(float(b.hl), float(b.hw)).length() + 0.01
+		out.append(Rect2((b.c as Vector2) - Vector2(r, r), Vector2(r, r) * 2.0))
+	return out
+
+
+func _on_grid(first: float, step: float) -> bool:
+	## True when first + k*step lands on whole metres of the heightfield for every k.
+	var o := first + gen.half
+	return absf(o - roundf(o)) < 1e-4 and absf(step - roundf(step)) < 1e-4 and step >= 1.0 and gen.size + 1 == gen.n
 
 
 func pick(origin: Vector3, dir: Vector3, max_dist := 6000.0) -> Vector3:
@@ -557,7 +713,7 @@ func _burn(pos: Vector3, radius: float, strength: float) -> void:
 			var v := (1.0 - smoothstep(rr * 0.35, rr, d)) * strength
 			var k := (b * m + a) * 4 + 3
 			gen.ctl_a[k] = maxi(gen.ctl_a[k], int(v * 255.0))
-	render.ctl_changed()
+	render.ctl_changed(1)
 	if vegetation:
 		vegetation.burn_area(pos, radius)
 
@@ -595,6 +751,23 @@ func _crater(pos: Vector3, radius: float) -> void:
 ## Current time of day 0..1 (0 midnight, 0.5 noon).
 func time_of_day() -> float:
 	return atmosphere.tod if atmosphere else 0.5
+
+
+## Set the clock to hours (0..24); a running day cycle continues from there.
+func set_time_of_day(hours: float) -> void:
+	if atmosphere == null:
+		return
+	var t := fposmod(hours / 24.0, 1.0)
+	atmosphere.time_of_day = fposmod(atmosphere.time_of_day + t - atmosphere.tod, 1.0)
+	atmosphere.tod = t
+
+
+func waders() -> Array:
+	return wildlife.waders if wildlife else []
+
+
+func wildlife_spots() -> PackedVector3Array:
+	return wildlife.spots if wildlife else PackedVector3Array()
 
 
 func is_night() -> bool:
@@ -682,10 +855,16 @@ func _process(_delta: float) -> void:
 		_recent_impacts.pop_front()
 	if Game.args.has("wcam") and _built:
 		_dev_camera()
-	if Game.args.has("woff") and _built:
+	if (Game.args.has("woff") or Game.args.has("wmask")) and _built:
 		_dev_off()
 	if Game.args.has("wgpu") and _built:
 		_dev_gpu()
+	if Game.args.has("wab") and _built and Game.running:
+		_dev_ab(_delta)
+	elif Game.args.has("wfeat") and _built:
+		# dev: --wfeat feature=0|1 holds one --wab feature fixed (before/after screenshots)
+		var kv := Game.arg("wfeat").split("=")
+		_dev_ab_apply(kv[0], kv.size() < 2 or kv[1] != "0")
 
 
 var _gpu_acc := Vector3.ZERO   ## dev --wgpu: summed GPU ms, CPU ms, frames
@@ -700,8 +879,100 @@ func _dev_gpu() -> void:
 	if _gpu_acc.z >= Engine.get_frames_per_second() and _gpu_acc.z > 10.0:
 		var cam := get_viewport().get_camera_3d()
 		var above := cam.global_position.y - height(cam.global_position.x, cam.global_position.z) if cam else 0.0
-		print("WGPU gpu_ms=%.2f cpu_ms=%.2f cam_above=%.0f" % [_gpu_acc.x / _gpu_acc.z, _gpu_acc.y / _gpu_acc.z, above])
+		var V := RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE
+		var S := RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW
+		var DC := RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME
+		var PR := RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME
+		var OB := RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME
+		print("WGPU gpu_ms=%.2f cpu_ms=%.2f cam_above=%.0f vis dc=%d prims=%.1fM obj=%d | shadow dc=%d prims=%.1fM obj=%d" % [
+			_gpu_acc.x / _gpu_acc.z, _gpu_acc.y / _gpu_acc.z, above,
+			RenderingServer.viewport_get_render_info(vp, V, DC), RenderingServer.viewport_get_render_info(vp, V, PR) / 1e6,
+			RenderingServer.viewport_get_render_info(vp, V, OB),
+			RenderingServer.viewport_get_render_info(vp, S, DC), RenderingServer.viewport_get_render_info(vp, S, PR) / 1e6,
+			RenderingServer.viewport_get_render_info(vp, S, OB)])
 		_gpu_acc = Vector3.ZERO
+		var rd := RenderingServer.get_rendering_device()
+		if rd and Game.flag("wpasses") and rd.get_captured_timestamps_count() > 1:
+			# per-pass GPU times from the renderer's timestamps (when the build captures them)
+			var parts := []
+			var nts := rd.get_captured_timestamps_count()
+			for i in range(1, nts):
+				var dt := (rd.get_captured_timestamp_gpu_time(i) - rd.get_captured_timestamp_gpu_time(i - 1)) / 1000.0
+				if dt > 0.15:
+					parts.append("%s %.2f" % [rd.get_captured_timestamp_name(i - 1), dt])
+			print("WPASSES n=%d: %s" % [nts, ", ".join(parts)])
+
+
+var _ab := {"t": 0.0, "on": true, "acc": [Vector2.ZERO, Vector2.ZERO], "n": 0, "skip": 0}
+
+
+func _dev_ab(delta: float) -> void:
+	## Dev perf A/B in one process (--wab <feature> [--wgpu]): flips the feature every 2 s and
+	## averages the viewport GPU time per state, so a shared GPU skews both states alike.
+	## Features: grasscull, shadows, unitshadows, units, cover, cover:<layer>, ssao, ssil, vfog, glow, msaa.
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var st: bool = _ab.on
+	_ab.skip = int(_ab.skip) - 1
+	if int(_ab.skip) < 0:
+		var acc: Array = _ab.acc
+		acc[0 if st else 1] += Vector2(RenderingServer.viewport_get_measured_render_time_gpu(vp), 1.0)
+	_ab.t = float(_ab.t) + delta
+	if float(_ab.t) < 2.0:
+		return
+	_ab.t = 0.0
+	_ab.on = not st
+	_ab.skip = 6   # let the switch settle (pipelines, buffers) before measuring again
+	_ab.n = int(_ab.n) + 1
+	_dev_ab_apply(String(Game.arg("wab")), _ab.on)
+	if int(_ab.n) % 10 == 0:
+		var a: Vector2 = _ab.acc[0]
+		var b: Vector2 = _ab.acc[1]
+		print("WAB %s on=%.2f ms off=%.2f ms (frames %d/%d)" % [Game.arg("wab"), a.x / maxf(1.0, a.y), b.x / maxf(1.0, b.y), int(a.y), int(b.y)])
+
+
+func _dev_ab_apply(f: String, on: bool) -> void:
+	match f:
+		"grasscull":
+			if vegetation:
+				for c in vegetation.covers:
+					((c[0] as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter(&"perf_cull", on)
+		"shadows":
+			atmosphere.sun.shadow_enabled = on
+		"unitshadows":
+			atmosphere.sun.shadow_caster_mask = 0xFFFFF if on else 0xFFFFF & ~2
+		"cover":
+			if vegetation:
+				for c in vegetation.covers:
+					_dev_cover_mask(c[0], on)
+		"ssao":
+			atmosphere.env.ssao_enabled = on
+		"ssil":
+			atmosphere.env.ssil_enabled = on
+		"vfog":
+			atmosphere.env.volumetric_fog_enabled = on
+		"glow":
+			atmosphere.env.glow_enabled = on
+		"msaa":
+			get_viewport().msaa_3d = Viewport.MSAA_2X if on else Viewport.MSAA_DISABLED
+		"units":
+			var cam := get_viewport().get_camera_3d()
+			if cam:
+				cam.set_cull_mask_value(2, on)
+		_:
+			# one ground-cover layer: cover:grass, cover:grassmid, cover:forbs, cover:pebbles, cover:reeds
+			if f.begins_with("cover:") and vegetation:
+				for c in vegetation.covers:
+					if String((c[0] as Node).name).to_lower() == f.substr(6):
+						_dev_cover_mask(c[0], on)
+
+
+func _dev_cover_mask(layer: MultiMeshInstance3D, on: bool) -> void:
+	## A cover layer node and its tiles (children) in or out of the camera's layer 4.
+	layer.set_layer_mask_value(4, on)
+	for ch in layer.get_children():
+		if ch is MultiMeshInstance3D:
+			(ch as MultiMeshInstance3D).set_layer_mask_value(4, on)
 
 
 func _dev_off() -> void:
@@ -720,6 +991,25 @@ func _dev_off() -> void:
 			(pair[1] as Node3D).visible = false
 	if "post" in off and atmosphere and atmosphere._post:
 		atmosphere._post.visible = false
+	if atmosphere:
+		# render-feature bisecting (perf): shadows, ssao, ssil, vfog, glow, fog
+		if "shadows" in off:
+			atmosphere.sun.shadow_enabled = false
+		var e: Environment = atmosphere.env
+		if "ssao" in off: e.ssao_enabled = false
+		if "ssil" in off: e.ssil_enabled = false
+		if "vfog" in off: e.volumetric_fog_enabled = false
+		if "glow" in off: e.glow_enabled = false
+		if "fog" in off: e.fog_enabled = false
+		if "msaa" in off: get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		if "fxaa" in off: get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		# --wmask cam_mask,sun_mask (render layer bits: 1 world, 2 units, 4 effects, 8 vegetation)
+		var mk := Game.arg("wmask").split(",", false)
+		if mk.size() == 2:
+			var cam := get_viewport().get_camera_3d()
+			if cam:
+				cam.cull_mask = int(mk[0])
+			atmosphere.sun.shadow_caster_mask = int(mk[1])
 
 
 func _dev_camera() -> void:

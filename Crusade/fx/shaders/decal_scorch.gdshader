@@ -17,6 +17,8 @@ uniform bool content = false;
 uniform sampler2DArray c_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2DArray c_normal : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float c_rough[8];
+// 1 = wildfire ash (fx/decals.gd ash layer): fine sparse ember specks that fade fast
+uniform float ember_fine = 0.0;
 
 varying flat vec4 v_custom;
 varying flat vec4 v_color;
@@ -69,6 +71,13 @@ void fragment() {
 	} else {
 		s = texture(atlas, cuv);
 	}
+	if (ember_fine > 0.5) {
+		// wildfire ash: a soft, ragged, uniformly charred patch (the authored burn decals have
+		// crater-like rims that print as dark rings across a burnt field in daylight)
+		float rr = length(uv - 0.5) * 2.0;
+		float nzz = texture(noise_tex, wp.xz * 0.21 + v_custom.w * 5.0).r;
+		s = vec4((1.0 - smoothstep(0.3, 1.0, rr + (nzz - 0.5) * 0.6)) * 0.8, 0.5, 0.85, 1.0);
+	}
 	float mask = s.r;
 	float h = s.g;
 	float charv = s.b;
@@ -84,11 +93,11 @@ void fragment() {
 	vec2 px = vec2(1.0 / 1024.0, 0.0);
 	float hx = texture(atlas, cuv + px.xy).g - texture(atlas, cuv - px.xy).g;
 	float hz = texture(atlas, cuv + px.yx).g - texture(atlas, cuv - px.yx).g;
-	vec3 wn = normalize(sn - (v_ax * hx + v_az * hz) * 10.0 * v_color.y);
+	vec3 wn = ember_fine > 0.5 ? sn : normalize(sn - (v_ax * hx + v_az * hz) * 10.0 * v_color.y);
 	float nz = texture(noise_tex, wp.xz * 0.35).r;
 	vec3 col = mix(earth * (0.7 + 0.5 * nz), soot * (0.8 + 0.6 * nz), clamp(charv * 1.4, 0.0, 1.0));
 	float rough = 0.95;
-	if (content) {
+	if (content && ember_fine < 0.5) {
 		vec2 nxy = texture(c_normal, vec3(cuv2, cell)).rg * 2.0 - 1.0;
 		vec3 tn = vec3(nxy, sqrt(max(0.0, 1.0 - dot(nxy, nxy))));
 		wn = normalize(mix(sn, normalize(v_ax * tn.x - v_az * tn.y + sn * tn.z), mask));
@@ -103,6 +112,11 @@ void fragment() {
 	// glowing embers in fresh burns
 	float ember_t = max(0.01, v_custom.y);
 	float ember = (1.0 - clamp(t / ember_t, 0.0, 1.0)) * smoothstep(0.55, 0.9, charv * nz * 1.6);
+	if (ember_fine > 0.5) {
+		float life = 1.0 - clamp(t / ember_t, 0.0, 1.0);
+		float fine = texture(noise_tex, wp.xz * 1.9 + v_custom.w * 7.0).r * texture(noise_tex, wp.xz * 0.6).r;
+		ember = life * life * smoothstep(0.32, 0.56, fine * (0.6 + 0.6 * charv));
+	}
 	float flick = 0.7 + 0.3 * sin(game_time * 5.0 + wp.x * 3.0 + wp.z * 2.0);
 	EMISSION = vec3(2.2, 0.45, 0.06) * ember * flick;
 	ALPHA = clamp(a, 0.0, 1.0);

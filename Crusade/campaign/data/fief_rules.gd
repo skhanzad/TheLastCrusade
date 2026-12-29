@@ -22,13 +22,13 @@ const BUILDINGS := {
 		"fx": "Defending archers +25% per level; breaches repaired 5% faster per day per level."},
 	&"barracks": {"names": {&"crusader": ["Sergeants' Hall", "Barracks", "Armoury"], &"sultanate": ["Ahdath Hall", "Ghilman Barracks", "Jandariya Quarters"]},
 		"max": {&"city": 3, &"castle": 3}, "cost": {&"wood": 180.0, &"stone": 60.0, &"gold": 60.0}, "days": 6.0,
-		"fx": "Infantry recruits +60% per level. Level 2: Men-at-Arms / Ghilman. Level 3: Dane-Axe Men / Jandariya."},
+		"fx": "Infantry recruits +60% per level. Level 1: Daylami. Level 2: Men-at-Arms, Hospitaller Sergeants / Ghilman. Level 3: Dane-Axe Men, Dismounted Knights / Jandariya."},
 	&"range": {"names": {&"crusader": ["Archery Butts", "Fletcher's Range"], &"sultanate": ["Archery Field", "Bowyers' Yard"]},
 		"max": {&"city": 2, &"castle": 2}, "cost": {&"wood": 160.0, &"gold": 40.0}, "days": 5.0,
-		"fx": "Archer recruits +70% per level."},
+		"fx": "Archer recruits +70% per level. Level 1: Maronite Archers. Level 2: Genoese Crossbowmen / Ghulam Archers, Syrian Crossbowmen."},
 	&"stables": {"names": {&"crusader": ["Stables", "Knights' Stables", "Chapter House"], &"sultanate": ["Faris Stables", "Camel Corral", "Mamluk Tabaqa"]},
 		"max": {&"city": 3, &"castle": 3}, "cost": {&"wood": 220.0, &"stone": 80.0, &"gold": 120.0}, "days": 8.0,
-		"fx": "Cavalry recruits. Crusaders: 1 Mounted Sergeants, 2 Templar Knights, 3 +60% knights. Sultanate: 1 Turkoman Horse Archers, 2 the camel corps, 3 Mamluks."},
+		"fx": "Cavalry recruits. Crusaders: 1 Mounted Sergeants, Turcopoles, 2 Templar and Frankish Knights, 3 Hospitaller Knights. Sultanate: 1 Turkoman Horse Archers, Bedouin Lancers, 2 the camel corps, Kurdish cavalry, 3 Mamluks, Barded Tawashi."},
 	&"workshop": {"names": {&"crusader": ["Carpenters' Yard", "Siege Works"], &"sultanate": ["Carpenters' Yard", "Zardkhana Arsenal"]},
 		"max": {&"city": 2, &"castle": 2}, "cost": {&"wood": 250.0, &"stone": 60.0, &"gold": 100.0}, "days": 8.0,
 		"fx": "Its lord's siege camps build engines 30% faster per level; defending engines add +10% wall strength per level."},
@@ -58,7 +58,7 @@ const BUILDINGS := {
 		"fx": "Wounded inside heal +60% faster per level. Recruits Hospitaller Monks / Bimaristan Physicians."},
 	&"militia": {"names": {&"crusader": ["Militia Grounds", "Burgess Levy", "Arrière-ban"], &"sultanate": ["Ahdath Muster", "Turkoman Camp", "Iqta' Levy"]},
 		"max": {&"city": 3, &"castle": 2}, "cost": {&"wood": 100.0, &"gold": 60.0}, "days": 4.0,
-		"fx": "+40 militia room and +2 militiamen per day per level."},
+		"fx": "+40 militia room and +2 militiamen per day per level. Raises Pilgrim Militia / Mutatawwi'a Volunteers; level 1 Armenian Javelinmen."},
 }
 const BUILD_ORDER := [&"keep", &"walls", &"towers", &"barracks", &"range", &"stables", &"workshop", &"market",
 	&"granary", &"farms", &"lumber", &"quarry", &"mine", &"temple", &"hospital", &"militia"]
@@ -66,9 +66,20 @@ const BUILD_ORDER := [&"keep", &"walls", &"towers", &"barracks", &"range", &"sta
 ## ------------------------------------------------------------------ troops
 ## tier 1..3, gold = recruit price per man, src = building whose level gates it (req), keep = keep tier
 ## needed, up = upgrade targets. Recruit pool per unit refills daily (see RATE).
+## Round 4 roster: militia raises pilgrims / volunteers and javelinmen; the range, barracks and
+## stables gate the medium and heavy specialists (crossbows, the orders, Kurdish and barded horse).
 const TROOPS := {
 	&"Spearmen": {"tier": 1, "gold": 12.0, "src": &"barracks", "req": 0, "keep": 0, "up": [&"MenAtArms", &"Sergeants"]},
-	&"Archers": {"tier": 1, "gold": 14.0, "src": &"range", "req": 0, "keep": 0, "up": []},
+	&"Archers": {"tier": 1, "gold": 14.0, "src": &"range", "req": 0, "keep": 0, "up": [&"Crossbowmen"]},
+	&"Pilgrims": {"tier": 1, "gold": 8.0, "src": &"militia", "req": 0, "keep": 0, "up": [&"Spearmen"]},
+	&"MaroniteArchers": {"tier": 1, "gold": 13.0, "src": &"range", "req": 1, "keep": 0, "up": []},
+	&"ArmenianJavelins": {"tier": 1, "gold": 12.0, "src": &"militia", "req": 1, "keep": 0, "up": []},
+	&"Crossbowmen": {"tier": 2, "gold": 30.0, "src": &"range", "req": 2, "keep": 1, "up": []},
+	&"HospitallerSergeants": {"tier": 2, "gold": 32.0, "src": &"barracks", "req": 2, "keep": 1, "up": [&"Hospitallers"]},
+	&"Turcopoles": {"tier": 2, "gold": 32.0, "src": &"stables", "req": 1, "keep": 0, "up": []},
+	&"DismountedKnights": {"tier": 3, "gold": 80.0, "src": &"barracks", "req": 3, "keep": 2, "up": []},
+	&"FrankishKnights": {"tier": 3, "gold": 85.0, "src": &"stables", "req": 2, "keep": 1, "up": []},
+	&"Hospitallers": {"tier": 3, "gold": 95.0, "src": &"stables", "req": 3, "keep": 2, "up": []},
 	&"MenAtArms": {"tier": 2, "gold": 34.0, "src": &"barracks", "req": 2, "keep": 1, "up": [&"Knights"]},
 	&"Axemen": {"tier": 2, "gold": 36.0, "src": &"barracks", "req": 3, "keep": 2, "up": []},
 	&"Sergeants": {"tier": 2, "gold": 40.0, "src": &"stables", "req": 1, "keep": 0, "up": [&"Knights"]},
@@ -83,6 +94,15 @@ const TROOPS := {
 	&"CamelArchers": {"tier": 2, "gold": 38.0, "src": &"stables", "req": 2, "keep": 0, "up": []},
 	&"Mamluks": {"tier": 3, "gold": 90.0, "src": &"stables", "req": 3, "keep": 2, "up": []},
 	&"Physicians": {"tier": 2, "gold": 30.0, "src": &"hospital", "req": 1, "keep": 0, "up": []},
+	&"Mutatawwia": {"tier": 1, "gold": 8.0, "src": &"militia", "req": 0, "keep": 0, "up": [&"Ahdath"]},
+	&"ArabArchers": {"tier": 1, "gold": 12.0, "src": &"range", "req": 0, "keep": 0, "up": [&"Bowmen"]},
+	&"Daylami": {"tier": 2, "gold": 30.0, "src": &"barracks", "req": 1, "keep": 0, "up": []},
+	&"BedouinLancers": {"tier": 2, "gold": 26.0, "src": &"stables", "req": 1, "keep": 0, "up": []},
+	&"GhulamArchers": {"tier": 2, "gold": 32.0, "src": &"range", "req": 2, "keep": 1, "up": []},
+	&"SyrianCrossbowmen": {"tier": 2, "gold": 30.0, "src": &"range", "req": 2, "keep": 1, "up": []},
+	&"Naffatun": {"tier": 2, "gold": 40.0, "src": &"workshop", "req": 1, "keep": 1, "up": []},
+	&"KurdishCavalry": {"tier": 3, "gold": 80.0, "src": &"stables", "req": 2, "keep": 1, "up": []},
+	&"TawashiLancers": {"tier": 3, "gold": 110.0, "src": &"stables", "req": 3, "keep": 2, "up": []},
 }
 const BASIC := {&"crusader": [&"Spearmen", &"Archers"], &"sultanate": [&"Ahdath", &"Bowmen"]}
 const UPKEEP := [0.0, 0.30, 0.60, 1.20]           ## gold per man per day by tier (garrison: half)

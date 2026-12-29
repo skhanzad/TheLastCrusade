@@ -30,7 +30,7 @@ var nch := 0
 var body: StaticBody3D
 var shapes: Array[HeightMapShape3D] = []
 var _dirty_h := false
-var _dirty_ctl := false
+var _dirty_ctl := 0   ## bit 1: ctl_a changed, bit 2: ctl_b changed
 var _dirty_chunks := {}
 var _upload_t := 0.0
 var timings := {}
@@ -352,8 +352,9 @@ func heights_changed(x0: int, z0: int, x1: int, z1: int) -> void:
 	_flush_collision()
 
 
-func ctl_changed() -> void:
-	_dirty_ctl = true
+func ctl_changed(which := 3) -> void:
+	## which: 1 ctl_a, 2 ctl_b, 3 both (burns only touch ctl_a: skips half the re-upload)
+	_dirty_ctl |= which
 
 
 func _flush_collision() -> void:
@@ -386,18 +387,47 @@ func _recompute_minmax(ci: int, cj: int) -> Vector2:
 
 func _process(delta: float) -> void:
 	_upload_t -= delta
-	if _upload_t > 0.0 or not (_dirty_h or _dirty_ctl):
+	_ctl_t -= delta
+	# control maps (burns, scorch, aprons): batched to one upload per 0.25 s, the image and its
+	# mipmaps (the terrain samples them mipmapped) built on a worker from a copy-on-write
+	# snapshot, so the main thread only pays the texture upload
+	if _ctl_task >= 0 and WorkerThreadPool.is_task_completed(_ctl_task):
+		WorkerThreadPool.wait_for_task_completion(_ctl_task)
+		_ctl_task = -1
+		for e in _ctl_ready:
+			(e[1] as ImageTexture).update(e[0])
+		_ctl_ready.clear()
+	if _dirty_ctl != 0 and _ctl_t <= 0.0 and _ctl_task < 0:
+		_ctl_t = 0.25
+		var a: PackedByteArray = gen.ctl_a if _dirty_ctl & 1 else PackedByteArray()
+		var b: PackedByteArray = gen.ctl_b if _dirty_ctl & 2 else PackedByteArray()
+		_dirty_ctl = 0
+		_ctl_task = WorkerThreadPool.add_task(_build_ctl.bind(a, b), false, "terrain control maps")
+	if _upload_t > 0.0 or not _dirty_h:
 		return
 	_upload_t = 0.12
-	if _dirty_h:
-		hm_img.set_data(gen.n, gen.n, false, Image.FORMAT_RF, gen.h.to_byte_array())
-		hm_tex.update(hm_img)
-		_dirty_h = false
-	if _dirty_ctl:
-		ca_img.set_data(gen.m, gen.m, false, Image.FORMAT_RGBA8, gen.ctl_a)
-		ca_img.generate_mipmaps()
-		ca_tex.update(ca_img)
-		cb_img.set_data(gen.m, gen.m, false, Image.FORMAT_RGBA8, gen.ctl_b)
-		cb_img.generate_mipmaps()
-		cb_tex.update(cb_img)
-		_dirty_ctl = false
+	hm_img.set_data(gen.n, gen.n, false, Image.FORMAT_RF, gen.h.to_byte_array())
+	hm_tex.update(hm_img)
+	_dirty_h = false
+
+
+var _ctl_t := 0.0
+var _ctl_task := -1
+var _ctl_ready: Array = []   ## [Image, ImageTexture] built by _build_ctl (read after the task completes)
+
+
+func _build_ctl(a: PackedByteArray, b: PackedByteArray) -> void:
+	## Worker: mipmapped control-map images from snapshots (empty = unchanged).
+	for pair in [[a, ca_tex], [b, cb_tex]]:
+		var data: PackedByteArray = pair[0]
+		if data.is_empty():
+			continue
+		var img := Image.create_from_data(gen.m, gen.m, false, Image.FORMAT_RGBA8, data)
+		img.generate_mipmaps()
+		_ctl_ready.append([img, pair[1]])
+
+
+func _exit_tree() -> void:
+	if _ctl_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_ctl_task)
+		_ctl_task = -1

@@ -17,6 +17,7 @@ var _snext := 0
 var _scount := 0
 var _dyn: Array[Dictionary] = []
 var _buf := PackedFloat32Array()
+var _spos := PackedVector3Array()           ## static arrow positions (to clear a fallen building)
 var _hidden := Transform3D(Basis.from_scale(Vector3(0.0001, 0.0001, 0.0001)), Vector3(0, -1000, 0))
 
 
@@ -31,6 +32,7 @@ func setup(f: Node3D) -> void:
 	_smm = _make_mm(mesh, static_cap, "StuckArrows", mat)
 	_dmm = _make_mm(mesh, dyn_cap, "StuckArrowsDyn", mat)
 	_buf.resize(dyn_cap * 12)
+	_spos.resize(static_cap)
 
 
 func _make_mm(mesh: Mesh, cap: int, nm: String, mat: Material) -> MultiMesh:
@@ -135,10 +137,26 @@ func stick(pos: Vector3, dir: Vector3, attach: Soldier) -> void:
 
 func _add_static(xf: Transform3D) -> void:
 	_smm.set_instance_transform(_snext, xf)
+	_spos[_snext] = xf.origin
 	_snext = (_snext + 1) % static_cap
 	if _scount < static_cap:
 		_scount += 1
 		_smm.visible_instance_count = _scount
+
+
+## A building came down: arrows stuck in its walls (above the ground within r of p) go with it.
+func clear_area(p: Vector3, r: float) -> int:
+	var n := 0
+	var r2 := r * r
+	for i in _scount:
+		var q := _spos[i]
+		if q.y < -900.0 or Vector2(q.x - p.x, q.z - p.z).length_squared() > r2:
+			continue
+		if q.y > float(fx.ground_y(q)) + 0.5:
+			_smm.set_instance_transform(i, _hidden)
+			_spos[i] = _hidden.origin
+			n += 1
+	return n
 
 
 ## The soldier fell: arrows lie with him (approximate corpse pose: body rotated onto its back

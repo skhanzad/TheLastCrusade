@@ -1,5 +1,10 @@
 # Buildings for The Last Crusade
 
+> **The game now uses the procedural citadel set** in [Workflows/citadel](Workflows/citadel/README.md): bigger, true-scale
+> models for both cultures plus the siege wall kit, one shared texture-array material, pre-fractured `_frac.glb` files and
+> `_site.glb` construction kits, written straight into `Crusade/assets/buildings` and `Crusade/assets/props`. The Blender
+> scenes, catalog and GLBs below are the earlier set, kept for reference only.
+
 Open [the catalog](Catalog.html) locally to filter the 24 models by faction or unit. Each image opens a 1600 × 1360 render with the matching character for scale. The GLB link downloads a standalone building with its paving and props. Keep the catalog and its subfolders together.
 
 [Crusaders.blend](Crusaders.blend) and [Sultanate.blend](Sultanate.blend) are editable Blender 5.3 scenes. Each includes 12 named building objects, packed textures, studio lighting, an overview camera and one camera per building. The scale figures are used only in the preview renders.

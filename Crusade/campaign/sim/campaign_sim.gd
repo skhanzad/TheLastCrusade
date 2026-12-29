@@ -62,6 +62,7 @@ func new_campaign(opts: Dictionary) -> CampaignState:
 func start(s: CampaignState) -> void:
 	state = s
 	_day_i = int(s.day)
+	_dq.clear()
 	reindex()
 	var rs := str(s.user.get("rng_state", ""))
 	if rs != "":
@@ -71,6 +72,10 @@ func start(s: CampaignState) -> void:
 		rng.seed = hash(s.seed * 7919 + 17)
 	headless = Game.args.has("campaign-days")
 	autoplay = headless or Game.args.has("campaign-autoplay")
+	_cbench = Game.args.has("cbench")
+	if Game.args.has("campaign-speed"):
+		speed = float(Game.arg("campaign-speed", "1"))
+		_cb_speed = speed
 	verbose = Game.args.has("csim-verbose")
 	if not s.user.has("stats"):
 		s.user["stats"] = WorldGen.new_stats()
@@ -456,9 +461,43 @@ func land_pos(p: Vector2) -> Vector2:
 
 # ------------------------------------------------------------------ time
 func _process(delta: float) -> void:
+	if _cbench:
+		_bench_frame(delta)
+		if _cb_speed > 0.0 and speed <= 0.0:
+			speed = _cb_speed   # dev: keep running through the UI's pauses
 	if state == null or speed <= 0.0 or not state.encounter.is_empty() or state.user.get("battle_pending", false):
 		return
 	tick(minf(delta, 0.1) / DAY_SECONDS * speed)
+
+
+# dev: --cbench (frame times on the live map) and --campaign-speed F (start at that speed)
+var _cbench := false
+var _cb := PackedFloat32Array()
+var _cb_t := 0.0
+var _cb_tick_max := 0
+var _cb_speed := 0.0
+
+
+func _bench_frame(delta: float) -> void:
+	_cb.append(delta * 1000.0)
+	_cb_t += delta
+	if _cb_t < 5.0:
+		return
+	var n := _cb.size()
+	var sum := 0.0
+	var over := 0
+	var mx := 0.0
+	for v in _cb:
+		sum += v
+		mx = maxf(mx, v)
+		if v > 16.7:
+			over += 1
+	print("CBENCH day=%.2f speed=%.0f frames=%d avg=%.2f ms max=%.1f ms over16=%d tick_max=%.2f ms (%s)" % [
+		state.day if state else 0.0, speed, n, sum / maxf(1.0, n), mx, over, _cb_tick_max / 1000.0, str(_perf.get("worst", "-"))])
+	_cb.clear()
+	_cb_t = 0.0
+	_cb_tick_max = 0
+	_perf.max = 0
 
 
 func tick(days: float) -> void:
@@ -498,7 +537,9 @@ func tick(days: float) -> void:
 	if int(state.day) != _day_i and state.encounter.is_empty():
 		_day_i = int(state.day)
 		_daily()
-		day_passed.emit(_day_i)
+	if not _dq.is_empty():
+		# headless runs the whole day step at once (same results as before slicing)
+		_run_daily(-1 if headless else DAY_BUDGET_US)
 	var t4 := Time.get_ticks_usec()
 	var us := t4 - t0
 	_perf.ticks += 1
@@ -508,28 +549,57 @@ func tick(days: float) -> void:
 		_perf.over16 = int(_perf.get("over16", 0)) + 1
 	if us > 50000:
 		_perf.over50 = int(_perf.get("over50", 0)) + 1
+	_cb_tick_max = maxi(_cb_tick_max, us)
 	if us > int(_perf.max):
 		_perf.max = us
 		_perf.worst = "move %.1f think %.1f contacts %.1f daily %.1f ms (day %.2f)" % [
 			(t1 - t0) / 1000.0, (t2 - t1) / 1000.0, (t3 - t2) / 1000.0, (t4 - t3) / 1000.0, state.day]
 
 
+## The day step is queued as slices ([perf key, Callable -> bool done]) and run within
+## DAY_BUDGET_US per frame, so the day boundary (about 20 ms of economy, sieges and AI) never
+## lands in a single frame. Order and results are those of one pass; a new day, a save or
+## an encounter finishes the pending slices first.
+const DAY_BUDGET_US := 3000
+var _dq: Array = []
+
+
 func _daily() -> void:
+	if not _dq.is_empty():
+		_run_daily(-1)
+	for c: Callable in eco.daily_steps():
+		_dq.append(["eco_us", c])
+	_dq.append(["war_us", func() -> bool:
+		war.daily()
+		return true])
+	_dq.append(["ai_us", func() -> bool:
+		brain.daily()
+		return true])
+	_dq.append(["ai_us", _daily_end.bind(_day_i)])
+
+
+func _run_daily(budget_us: int) -> void:
 	var t0 := Time.get_ticks_usec()
-	eco.daily()
-	var t1 := Time.get_ticks_usec()
-	war.daily()
-	var t2 := Time.get_ticks_usec()
-	brain.daily()
-	var t3 := Time.get_ticks_usec()
+	while not _dq.is_empty():
+		var e: Array = _dq[0]
+		var ts := Time.get_ticks_usec()
+		var done: bool = (e[1] as Callable).call()
+		var te := Time.get_ticks_usec()
+		_perf[e[0]] = int(_perf.get(e[0], 0)) + te - ts
+		if done:
+			_dq.pop_front()
+		if budget_us >= 0 and te - t0 >= budget_us and state.encounter.is_empty():
+			break
+
+
+func _daily_end(day: int) -> bool:
 	_check_stuck()
-	_perf.eco_us = int(_perf.get("eco_us", 0)) + t1 - t0
-	_perf.war_us = int(_perf.get("war_us", 0)) + t2 - t1
-	_perf.ai_us = int(_perf.get("ai_us", 0)) + t3 - t2
 	state.user["rng_state"] = str(rng.state)
 	state.user["rng_seed"] = str(rng.seed)
-	if headless and _day_i > 0 and _day_i % 30 == 0:
+	if headless and day > 0 and day % 30 == 0:
 		brain.report(false)
+	day_passed.emit(day)
+	return true
 
 
 func _check_stuck() -> void:
@@ -1035,6 +1105,8 @@ func retreat(enc: Dictionary) -> void:
 func save(path: String) -> bool:
 	if state == null:
 		return false
+	if not _dq.is_empty():
+		_run_daily(-1)   # never save half a day
 	state.user["rng_state"] = str(rng.state)
 	state.user["rng_seed"] = str(rng.seed)
 	return Store.save_state(state, _save_path(path))

@@ -26,6 +26,8 @@ var run := false
 var stance: int = Stance.AGGRESSIVE
 var fire_at_will := true
 var loose := false              ## loose formation (wider spacing, fewer arrow casualties)
+var fire_arrows := false        ## ranged: shoot fire arrows while fire_ammo lasts (SimApi.set_fire_arrows)
+var fire_ammo := 0              ## fire volleys left (Defs unit "fire_arrows"; set at spawn)
 
 # --- formation -------------------------------------------------------------
 var files := 10                 ## soldiers per rank (formation width)

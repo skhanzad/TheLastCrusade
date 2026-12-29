@@ -92,6 +92,20 @@ var _rock_phase := 0.0
 var _rider_root: Node3D
 var _mount_base := Transform3D.IDENTITY
 
+# --- pose inertialization: any pop (clip switch, seek jump, layer change, hit) is captured as an
+# offset from the last shown pose and released smoothly over a few tenths of a second ------------
+var _in_n := 0
+var _in_tgt: Array[Quaternion] = []      ## last frame's animation output (target)
+var _in_out: Array[Quaternion] = []      ## last frame's shown pose
+var _in_off: Array[Quaternion] = []      ## active offset (shown = slerp(I, off, f) * target)
+var _in_hips := -1
+var _in_hp_out := Vector3.ZERO
+var _in_hp_off := Vector3.ZERO
+var _in_t := 1.0
+var _in_dur := 0.2
+var _in_req := 0.0
+var _in_last_upper_t := -1.0
+
 
 static func load_manifests() -> void:
 	if _manifest_loaded:
@@ -468,8 +482,15 @@ func _update_human(dt: float) -> void:
 		if want_u > 0.0:
 			if upper_clip != _upper_state:
 				tree.set(&"parameters/upper_sel/transition_request", String(upper_clip))
+				if _upper_state != &"":
+					inertialize(0.2)
 				_upper_state = upper_clip
+			elif _in_last_upper_t >= 0.0 and absf(upper_t - _in_last_upper_t) > maxf(0.08, dt * 3.0):
+				inertialize(0.16)      # seek jump inside the same clip (wind-up released early, restart)
+			_in_last_upper_t = upper_t
 			tree.set(StringName("parameters/s_%s/seek_request" % upper_clip), maxf(0.0, upper_t))
+		else:
+			_in_last_upper_t = -1.0
 		if _has_param(&"parameters/upper/blend_amount"):
 			tree.set(&"parameters/upper/blend_amount", _upper_cur_w)
 		var want_f := full_w if (full_clip != &"" and has(full_clip)) else 0.0
@@ -477,11 +498,13 @@ func _update_human(dt: float) -> void:
 		if want_f > 0.0:
 			if full_clip != _full_state:
 				tree.set(&"parameters/full_sel/transition_request", String(full_clip))
+				inertialize(0.12)
 				_full_state = full_clip
 			tree.set(StringName("parameters/s_%s/seek_request" % full_clip), maxf(0.0, full_t))
 		if _has_param(&"parameters/full/blend_amount"):
 			tree.set(&"parameters/full/blend_amount", _full_cur_w)
 		tree.advance(dt)
+		_inertia_apply(dt)
 	if proc:
 		var loco_clips := has(&"Walk") and has(&"Run")
 		var moving := spd > 0.15 and not mounted and death <= 0.0
@@ -550,6 +573,61 @@ func _update_mount(dt: float, md: Dictionary) -> void:
 		sink = e * 0.25
 	mount_node.transform = _mount_base * Transform3D(Basis(Vector3.FORWARD, dead_roll) * Basis(Vector3.RIGHT, pitch),
 		Vector3(0, heave - sink, 0))
+
+
+## Request a smooth hand-over from the pose shown now to whatever the animation does next.
+func inertialize(duration := 0.2) -> void:
+	_in_req = maxf(_in_req, duration)
+
+
+## Runs right after the AnimationTree wrote the skeleton (before the procedural layer).
+func _inertia_apply(dt: float) -> void:
+	if skel == null:
+		return
+	if _in_n == 0:
+		_in_n = skel.get_bone_count()
+		_in_hips = skel.find_bone("Hips")
+		for i in _in_n:
+			var q := skel.get_bone_pose_rotation(i)
+			_in_tgt.append(q)
+			_in_out.append(q)
+			_in_off.append(Quaternion.IDENTITY)
+		_in_hp_out = skel.get_bone_pose_position(_in_hips) if _in_hips >= 0 else Vector3.ZERO
+		return
+	# safety net: a bone that jumps more than ~25 deg in one frame is a discontinuity, not motion
+	if _in_req <= 0.0 and dt > 0.0:
+		var jump := maxf(0.45, 20.0 * dt)
+		for i in _in_n:
+			if skel.get_bone_pose_rotation(i).angle_to(_in_tgt[i]) > jump:
+				_in_req = 0.16
+				break
+	var hp := skel.get_bone_pose_position(_in_hips) if _in_hips >= 0 else Vector3.ZERO
+	if _in_req > 0.0:
+		for i in _in_n:
+			var q := skel.get_bone_pose_rotation(i)
+			_in_off[i] = (_in_out[i] * q.inverse()).normalized()
+		_in_hp_off = _in_hp_out - hp
+		_in_dur = _in_req
+		_in_req = 0.0
+		_in_t = 0.0
+	var active := _in_t < _in_dur
+	var f := 0.0
+	if active:
+		var x := clampf(_in_t / _in_dur, 0.0, 1.0)
+		f = 1.0 - x * x * (3.0 - 2.0 * x)
+		_in_t += dt
+	for i in _in_n:
+		var q := skel.get_bone_pose_rotation(i)
+		_in_tgt[i] = q
+		if active:
+			q = (Quaternion.IDENTITY.slerp(_in_off[i], f) * q).normalized()
+			skel.set_bone_pose_rotation(i, q)
+		_in_out[i] = q
+	if _in_hips >= 0:
+		if active:
+			hp += _in_hp_off * f
+			skel.set_bone_pose_position(_in_hips, hp)
+		_in_hp_out = hp
 
 
 func clip_speed_animal(clip: StringName, default: float) -> float:
