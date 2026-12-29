@@ -2,15 +2,25 @@
 
 ## Holy War 1187
 
+Lead a warband across the Levant, build a stronghold, and command armies in real time. Select a regiment and press **B** to fight as one of its soldiers.
+
+**[Download for Windows x64](https://github.com/skhanzad/TheLastCrusade/releases/download/v0.1.0/TheLastCrusade-v0.1.0-Windows-x64.zip)** · [Release notes and trailers](https://github.com/skhanzad/TheLastCrusade/releases/tag/v0.1.0) · [Controls](Crusade/README.md#controls)
+
+Extract the entire ZIP and run `TheLastCrusade.exe`. Keep the `.pck` file next to it. The first battle takes longer while the game prepares the terrain and animations.
+
+**[Sponsor me on PayPal](https://paypal.me/sourenak)** to support development of The Last Crusade.
+
+### Running from source
+
 The current RTS lives in [Crusade](Crusade/README.md). Open [Crusade/project.godot](Crusade/project.godot) in Godot 4.8, let the first asset import finish, then press **F5**. See [the architecture guide](Crusade/ARCHITECTURE.md) for the game modules.
 
 ### Getting the source
 
-Install Git and [Git LFS](https://git-lfs.com/) before cloning. Run these commands with your repository URL.
+Install Git and [Git LFS](https://git-lfs.com/) before cloning.
 
 ```sh
 git lfs install
-git clone https://github.com/OWNER/TheLastCrusade.git
+git clone https://github.com/skhanzad/TheLastCrusade.git
 cd TheLastCrusade
 git lfs pull
 ```
